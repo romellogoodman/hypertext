@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import * as monaco from 'monaco-editor'
 import type { DirEntry } from '@shared/types'
 import { COMMANDS, type CommandId } from '@shared/commands'
+import { buildSearchRegex, replacementFor, type SearchMatch } from '@shared/search'
 import { loadEditorRuntime, languageDisplayName, type EditorRuntime } from './lib/monaco'
 import { applyChromeTheme } from './lib/chrome'
 import { BufferStore } from './lib/buffers'
@@ -10,11 +11,26 @@ import { basename, dirname, isInside } from './lib/paths'
 import { hasPrimaryModifier } from './lib/keys'
 import { GitDecorations, NO_GIT } from './lib/git'
 import { WorkspaceContext, toRelative, type TreeEdit } from './lib/workspaceContext'
+import {
+  activateInGroup,
+  allOpenPaths,
+  closeInGroup,
+  deserializeLayout,
+  groupOrder,
+  groupsHolding,
+  initialLayout,
+  openInGroup,
+  remapPaths,
+  serializeLayout,
+  splitGroup,
+  withoutPaths,
+  type Layout,
+  type Side
+} from './lib/layout'
 import { Sidebar, type SidebarView } from './components/Sidebar'
 import type { ReplaceAllArgs, SearchFocusRequest, SearchViewHandle } from './components/SearchView'
-import { buildSearchRegex, replacementFor, type SearchMatch } from '@shared/search'
-import { Tabs } from './components/Tabs'
-import { EditorPane } from './components/EditorPane'
+import { EditorGroup } from './components/EditorGroup'
+import { LayoutView } from './components/LayoutView'
 import { StatusBar } from './components/StatusBar'
 import { CommandBar, type PaletteCommand } from './components/CommandBar'
 import { EmptyState } from './components/EmptyState'
@@ -49,14 +65,15 @@ interface BarSession {
   editorActions: PaletteCommand[]
 }
 
+type Editor = monaco.editor.IStandaloneCodeEditor
+
 export default function App(): React.JSX.Element {
   const [runtime, setRuntime] = useState<EditorRuntime | null>(null)
   const [fatal, setFatal] = useState<string | null>(null)
   const [root, setRoot] = useState<string | null>(null)
   const [entries, setEntries] = useState<DirEntry[]>([])
   const [treeKey, setTreeKey] = useState(0)
-  const [openPaths, setOpenPaths] = useState<string[]>([])
-  const [activePath, setActivePath] = useState<string | null>(null)
+  const [layout, setLayout] = useState<Layout>(initialLayout)
   const [recent, setRecent] = useState<string[]>([])
   const [closedTabs, setClosedTabs] = useState<string[]>([])
   const [notice, setNotice] = useState<string | null>(null)
@@ -73,15 +90,19 @@ export default function App(): React.JSX.Element {
   const [searchRequest, setSearchRequest] = useState<(SearchFocusRequest & { id: number }) | null>(
     null
   )
-  const searchRef = useRef<SearchViewHandle>(null)
-  const pendingRevealRef = useRef<{ path: string; match: SearchMatch } | null>(null)
 
   // The root the workspace events should match. A ref because events can
   // arrive before React has re-rendered with the new root.
   const rootRef = useRef<string | null>(null)
-  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
-  const handleEditorReady = useCallback((editor: monaco.editor.IStandaloneCodeEditor | null) => {
-    editorRef.current = editor
+  // One Monaco instance per editor group.
+  const editorsRef = useRef(new Map<string, Editor>())
+  const searchRef = useRef<SearchViewHandle>(null)
+  const pendingRevealRef = useRef<{ path: string; match: SearchMatch } | null>(null)
+  const restoringRef = useRef(false)
+
+  const handleEditorReady = useCallback((groupId: string, editor: Editor | null) => {
+    if (editor) editorsRef.current.set(groupId, editor)
+    else editorsRef.current.delete(groupId)
   }, [])
 
   const dirtyKey = useSyncExternalStore(buffers.subscribe, buffers.dirtyKey)
@@ -91,7 +112,17 @@ export default function App(): React.JSX.Element {
     () => new Set(conflictKey ? conflictKey.split('\n') : []),
     [conflictKey]
   )
+
+  const groupIds = useMemo(() => groupOrder(layout.root), [layout.root])
+  // Plain property reads so the React compiler can see these are derived state.
+  const activePath = layout.groups[layout.activeGroup]?.active ?? null
   const activeModel = activePath ? buffers.get(activePath) : null
+  const openPaths = useMemo(() => allOpenPaths(layout), [layout])
+
+  const activeEditor = useCallback(
+    (): Editor | null => editorsRef.current.get(layout.activeGroup) ?? null,
+    [layout.activeGroup]
+  )
 
   // Apply the theme to Monaco and to the surrounding chrome.
   useEffect(() => {
@@ -106,33 +137,93 @@ export default function App(): React.JSX.Element {
     saveSetting('sidebar', sidebarVisible ? 'visible' : 'hidden')
   }, [sidebarVisible])
 
-  const openFolder = useCallback(async (path?: string) => {
-    const unsaved = buffers.dirtyPaths().length
-    if (unsaved > 0 && !window.api.confirmDiscard(unsaved)) return
-    try {
-      const result = await window.api.openFolder(path)
-      if (!result) return
-      rootRef.current = result.root
-      buffers.disposeAll()
-      setOpenPaths([])
-      setActivePath(null)
-      setRecent([])
-      setClosedTabs([])
-      setFiles([])
-      setGit(NO_GIT)
-      setDirVersions(new Map())
-      setNotice(null)
-      setRoot(result.root)
-      setEntries(result.entries)
-      setTreeKey((key) => key + 1)
-      saveSetting('lastFolder', result.root)
-    } catch (error) {
-      setNotice(
-        path ? `Couldn't reopen ${basename(path)}: ${errorMessage(error)}` : errorMessage(error)
+  // Remember the split layout and open tabs per folder.
+  useEffect(() => {
+    if (!root || restoringRef.current) return
+    const timer = window.setTimeout(() => {
+      saveSetting(
+        `layout:${root}`,
+        JSON.stringify(serializeLayout(layout, (path) => toRelative(root, path)))
       )
-      if (path) saveSetting('lastFolder', null)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [layout, root])
+
+  const ensureBuffer = useCallback(async (path: string): Promise<boolean> => {
+    if (buffers.get(path)) return true
+    try {
+      buffers.open(path, await window.api.readFile(path))
+      return true
+    } catch (error) {
+      setNotice(`${basename(path)}: ${errorMessage(error)}`)
+      return false
     }
   }, [])
+
+  // Bring back the layout saved for this folder, dropping files that no longer open.
+  const restoreLayout = useCallback(async (folder: string): Promise<Layout | null> => {
+    const raw = loadSetting(`layout:${folder}`)
+    if (!raw) return null
+    try {
+      const saved = deserializeLayout(
+        JSON.parse(raw),
+        (rel) => `${folder}/${rel}`,
+        () => true
+      )
+      if (!saved) return null
+      const failed = new Set<string>()
+      await Promise.all(
+        allOpenPaths(saved).map(async (path) => {
+          try {
+            if (!buffers.get(path)) buffers.open(path, await window.api.readFile(path))
+          } catch {
+            failed.add(path)
+          }
+        })
+      )
+      return withoutPaths(saved, (path) => failed.has(path))
+    } catch {
+      return null
+    }
+  }, [])
+
+  const openFolder = useCallback(
+    async (path?: string) => {
+      const unsaved = buffers.dirtyPaths().length
+      if (unsaved > 0 && !window.api.confirmDiscard(unsaved)) return
+      try {
+        const result = await window.api.openFolder(path)
+        if (!result) return
+        rootRef.current = result.root
+        restoringRef.current = true
+        buffers.disposeAll()
+        setLayout(initialLayout())
+        setRecent([])
+        setClosedTabs([])
+        setFiles([])
+        setGit(NO_GIT)
+        setDirVersions(new Map())
+        setNotice(null)
+        setRoot(result.root)
+        setEntries(result.entries)
+        setTreeKey((key) => key + 1)
+        saveSetting('lastFolder', result.root)
+        const restored = await restoreLayout(result.root)
+        if (rootRef.current === result.root) {
+          if (restored) setLayout(restored)
+          restoringRef.current = false
+          setLayout((current) => current) // let the persist effect run with the final layout
+        }
+      } catch (error) {
+        restoringRef.current = false
+        setNotice(
+          path ? `Couldn't reopen ${basename(path)}: ${errorMessage(error)}` : errorMessage(error)
+        )
+        if (path) saveSetting('lastFolder', null)
+      }
+    },
+    [restoreLayout]
+  )
 
   // Boot Monaco and Shiki once. Opening the initial path happens in a
   // separate effect below, once openPath exists.
@@ -174,6 +265,26 @@ export default function App(): React.JSX.Element {
     []
   )
 
+  // Files changed on disk: reload clean buffers silently, flag dirty ones.
+  useEffect(
+    () =>
+      window.api.onWorkspaceEvent((event) => {
+        if (event.type !== 'files-changed' || event.root !== rootRef.current) return
+        for (const path of event.paths) {
+          if (!buffers.get(path)) continue
+          window.api.readFile(path).then(
+            (content) => {
+              if (content === buffers.savedTextOf(path)) return
+              if (buffers.isDirty(path)) buffers.markConflict(path)
+              else buffers.replaceFromDisk(path, content)
+            },
+            () => buffers.markConflict(path)
+          )
+        }
+      }),
+    []
+  )
+
   const refresh = useCallback(async () => {
     if (!root) return
     try {
@@ -185,44 +296,39 @@ export default function App(): React.JSX.Element {
   }, [root])
 
   const openFile = useCallback(
-    async (path: string) => {
+    async (path: string, groupId?: string) => {
       if (!runtime) return
       setNotice(null)
-      if (!buffers.get(path)) {
-        try {
-          buffers.open(path, await window.api.readFile(path))
-        } catch (error) {
-          setNotice(`${basename(path)}: ${errorMessage(error)}`)
-          return
-        }
-      }
-      setOpenPaths((paths) => (paths.includes(path) ? paths : [...paths, path]))
+      if (!(await ensureBuffer(path))) return
+      setLayout((current) => openInGroup(current, groupId ?? current.activeGroup, path))
       setRecent((list) => [path, ...list.filter((candidate) => candidate !== path)].slice(0, 50))
-      setActivePath(path)
     },
-    [runtime]
+    [runtime, ensureBuffer]
   )
 
-  const revealMatch = useCallback((match: SearchMatch) => {
-    const editor = editorRef.current
-    if (!editor) return
-    const range = new monaco.Range(
-      match.line,
-      match.column,
-      match.line,
-      match.column + match.length
-    )
-    editor.setSelection(range)
-    editor.revealRangeInCenter(range)
-    editor.focus()
-  }, [])
+  const revealMatch = useCallback(
+    (match: SearchMatch) => {
+      const editor = activeEditor()
+      if (!editor) return
+      const range = new monaco.Range(
+        match.line,
+        match.column,
+        match.line,
+        match.column + match.length
+      )
+      editor.setSelection(range)
+      editor.revealRangeInCenter(range)
+      editor.focus()
+    },
+    [activeEditor]
+  )
 
   // A search result was clicked: open the file, then select the match once
   // the editor shows that file (the effect below handles the async case).
   const openMatch = useCallback(
     async (relativePath: string, match: SearchMatch) => {
       const path = root ? `${root}/${relativePath}` : relativePath
-      const current = editorRef.current?.getModel()?.uri.toString()
+      const current = activeEditor()?.getModel()?.uri.toString()
       if (current === monaco.Uri.file(path).toString()) {
         revealMatch(match)
         return
@@ -230,7 +336,7 @@ export default function App(): React.JSX.Element {
       pendingRevealRef.current = { path, match }
       await openFile(path)
     },
-    [root, openFile, revealMatch]
+    [root, openFile, revealMatch, activeEditor]
   )
 
   useEffect(() => {
@@ -350,51 +456,150 @@ export default function App(): React.JSX.Element {
     }
   }, [openPath])
 
-  // Files changed on disk: reload clean buffers silently, flag dirty ones.
-  useEffect(
-    () =>
-      window.api.onWorkspaceEvent((event) => {
-        if (event.type !== 'files-changed' || event.root !== rootRef.current) return
-        for (const path of event.paths) {
-          if (!buffers.get(path)) continue
-          window.api.readFile(path).then(
-            (content) => {
-              if (content === buffers.savedTextOf(path)) return
-              if (buffers.isDirty(path)) buffers.markConflict(path)
-              else buffers.replaceFromDisk(path, content)
-            },
-            () => buffers.markConflict(path)
-          )
-        }
-      }),
-    []
-  )
-
+  // Close a tab in one group. The buffer goes away only when no group has it.
   const closeTab = useCallback(
-    (path: string) => {
-      if (buffers.isDirty(path) && !window.api.confirmDiscard(1)) return
-      buffers.close(path)
-      const index = openPaths.indexOf(path)
-      const remaining = openPaths.filter((candidate) => candidate !== path)
-      setOpenPaths(remaining)
-      setClosedTabs((stack) =>
-        [...stack.filter((candidate) => candidate !== path), path].slice(-20)
-      )
-      if (activePath === path) {
-        setActivePath(remaining[Math.min(index, remaining.length - 1)] ?? null)
+    (path: string, groupId?: string) => {
+      const gid = groupId ?? layout.activeGroup
+      const lastHolder = groupsHolding(layout, path).length <= 1
+      if (lastHolder && buffers.isDirty(path) && !window.api.confirmDiscard(1)) return
+      setLayout(closeInGroup(layout, gid, path))
+      if (lastHolder) {
+        buffers.close(path)
+        setClosedTabs((stack) =>
+          [...stack.filter((candidate) => candidate !== path), path].slice(-20)
+        )
       }
     },
-    [openPaths, activePath]
+    [layout]
   )
 
   const cycleTab = useCallback(
     (delta: 1 | -1) => {
-      if (!activePath || openPaths.length < 2) return
-      const index = openPaths.indexOf(activePath)
-      setActivePath(openPaths[(index + delta + openPaths.length) % openPaths.length])
+      const group = layout.groups[layout.activeGroup]
+      if (!group?.active || group.paths.length < 2) return
+      const index = group.paths.indexOf(group.active)
+      const next = group.paths[(index + delta + group.paths.length) % group.paths.length]
+      setLayout(activateInGroup(layout, group.id, next))
     },
-    [openPaths, activePath]
+    [layout]
   )
+
+  const setActiveGroup = useCallback((groupId: string) => {
+    setLayout((current) =>
+      current.activeGroup === groupId || !current.groups[groupId]
+        ? current
+        : { ...current, activeGroup: groupId }
+    )
+  }, [])
+
+  // Split the active group, duplicating its file into the new group.
+  const splitActive = useCallback(
+    (side: Side) => {
+      if (!activePath) return
+      setLayout((current) => splitGroup(current, current.activeGroup, side, activePath))
+    },
+    [activePath]
+  )
+
+  // Move focus to the nearest group in a direction, measured on screen.
+  const focusGroup = useCallback(
+    (side: Side) => {
+      const current = document.querySelector<HTMLElement>(`[data-group="${layout.activeGroup}"]`)
+      if (!current) return
+      const from = current.getBoundingClientRect()
+      let best: { id: string; distance: number } | null = null
+      for (const id of groupIds) {
+        if (id === layout.activeGroup) continue
+        const element = document.querySelector<HTMLElement>(`[data-group="${id}"]`)
+        if (!element) continue
+        const rect = element.getBoundingClientRect()
+        const overlapsX = rect.right > from.left + 1 && rect.left < from.right - 1
+        const overlapsY = rect.bottom > from.top + 1 && rect.top < from.bottom - 1
+        let distance = Infinity
+        if (side === 'right' && rect.left >= from.right - 1 && overlapsY)
+          distance = rect.left - from.right
+        if (side === 'left' && rect.right <= from.left + 1 && overlapsY)
+          distance = from.left - rect.right
+        if (side === 'bottom' && rect.top >= from.bottom - 1 && overlapsX)
+          distance = rect.top - from.bottom
+        if (side === 'top' && rect.bottom <= from.top + 1 && overlapsX)
+          distance = from.top - rect.bottom
+        if (distance < (best?.distance ?? Infinity)) best = { id, distance }
+      }
+      if (!best) return
+      setActiveGroup(best.id)
+      editorsRef.current.get(best.id)?.focus()
+    },
+    [layout.activeGroup, groupIds, setActiveGroup]
+  )
+
+  const saveActive = useCallback(async () => {
+    const model = activePath ? buffers.get(activePath) : null
+    if (!activePath || !model) return
+    if (buffers.hasConflict(activePath)) {
+      const choice = window.api.confirmOverwrite(basename(activePath))
+      if (choice === 'cancel') return
+      if (choice === 'reload') {
+        try {
+          buffers.replaceFromDisk(activePath, await window.api.readFile(activePath))
+        } catch (error) {
+          setNotice(`Reload failed: ${errorMessage(error)}`)
+        }
+        return
+      }
+    }
+    try {
+      await window.api.writeFile(activePath, model.getValue())
+      buffers.markSaved(activePath)
+      setNotice(`Saved ${basename(activePath)}`)
+      window.setTimeout(
+        () => setNotice((current) => (current?.startsWith('Saved ') ? null : current)),
+        1500
+      )
+    } catch (error) {
+      setNotice(`Save failed: ${errorMessage(error)}`)
+    }
+  }, [activePath])
+
+  const gotoLine = useCallback(
+    (line: number) => {
+      const editor = activeEditor()
+      const model = editor?.getModel()
+      if (!editor || !model) return
+      const target = Math.max(1, Math.min(line, model.getLineCount()))
+      editor.revealLineInCenter(target)
+      editor.setPosition({ lineNumber: target, column: 1 })
+      editor.focus()
+    },
+    [activeEditor]
+  )
+
+  const openBar = useCallback(
+    (query: string) => {
+      const editor = activeEditor()
+      const editorActions: PaletteCommand[] =
+        editor && editor.getModel()
+          ? editor
+              .getSupportedActions()
+              .filter((action) => action.label)
+              .map((action) => ({
+                id: `editor:${action.id}`,
+                label: action.label,
+                run: () => {
+                  editor.focus()
+                  void action.run()
+                }
+              }))
+          : []
+      setBar((current) => ({ id: (current?.id ?? 0) + 1, query, editorActions }))
+    },
+    [activeEditor]
+  )
+
+  const closeBar = useCallback(() => {
+    setBar(null)
+    activeEditor()?.focus()
+  }, [activeEditor])
 
   // Delete from the context menu: main confirms and trashes; we close tabs.
   const deletePath = useCallback(
@@ -409,12 +614,10 @@ export default function App(): React.JSX.Element {
         return
       }
       for (const open of affected) buffers.close(open)
-      const remaining = openPaths.filter((open) => !affected.includes(open))
-      setOpenPaths(remaining)
-      if (activePath && affected.includes(activePath)) setActivePath(remaining[0] ?? null)
+      setLayout((current) => withoutPaths(current, (open) => affected.includes(open)))
       setNotice(`Moved ${basename(path)} to the Trash`)
     },
-    [openPaths, activePath]
+    [openPaths]
   )
 
   const cancelTreeEdit = useCallback(() => {
@@ -448,10 +651,9 @@ export default function App(): React.JSX.Element {
             buffers.open(newPath, content)
           }
           const remap = (candidate: string): string => mapping.get(candidate) ?? candidate
-          setOpenPaths((paths) => paths.map(remap))
+          setLayout((current) => remapPaths(current, remap))
           setRecent((list) => list.map(remap))
           setClosedTabs((stack) => stack.map(remap))
-          setActivePath((current) => (current ? remap(current) : current))
         } else {
           const target = `${treeEdit.parent}/${name}`
           if (treeEdit.kind === 'new-folder') {
@@ -494,68 +696,6 @@ export default function App(): React.JSX.Element {
     [deletePath, showSearch]
   )
 
-  const saveActive = useCallback(async () => {
-    const model = activePath ? buffers.get(activePath) : null
-    if (!activePath || !model) return
-    if (buffers.hasConflict(activePath)) {
-      const choice = window.api.confirmOverwrite(basename(activePath))
-      if (choice === 'cancel') return
-      if (choice === 'reload') {
-        try {
-          buffers.replaceFromDisk(activePath, await window.api.readFile(activePath))
-        } catch (error) {
-          setNotice(`Reload failed: ${errorMessage(error)}`)
-        }
-        return
-      }
-    }
-    try {
-      await window.api.writeFile(activePath, model.getValue())
-      buffers.markSaved(activePath)
-      setNotice(`Saved ${basename(activePath)}`)
-      window.setTimeout(
-        () => setNotice((current) => (current?.startsWith('Saved ') ? null : current)),
-        1500
-      )
-    } catch (error) {
-      setNotice(`Save failed: ${errorMessage(error)}`)
-    }
-  }, [activePath])
-
-  const gotoLine = useCallback((line: number) => {
-    const editor = editorRef.current
-    const model = editor?.getModel()
-    if (!editor || !model) return
-    const target = Math.max(1, Math.min(line, model.getLineCount()))
-    editor.revealLineInCenter(target)
-    editor.setPosition({ lineNumber: target, column: 1 })
-    editor.focus()
-  }, [])
-
-  const openBar = useCallback((query: string) => {
-    const editor = editorRef.current
-    const editorActions: PaletteCommand[] =
-      editor && editor.getModel()
-        ? editor
-            .getSupportedActions()
-            .filter((action) => action.label)
-            .map((action) => ({
-              id: `editor:${action.id}`,
-              label: action.label,
-              run: () => {
-                editor.focus()
-                void action.run()
-              }
-            }))
-        : []
-    setBar((current) => ({ id: (current?.id ?? 0) + 1, query, editorActions }))
-  }, [])
-
-  const closeBar = useCallback(() => {
-    setBar(null)
-    editorRef.current?.focus()
-  }, [])
-
   // Every command, whether it came from a menu accelerator or the palette.
   const runCommand = useCallback(
     (id: CommandId) => {
@@ -586,6 +726,24 @@ export default function App(): React.JSX.Element {
         case 'previous-tab':
           cycleTab(-1)
           break
+        case 'split-right':
+          splitActive('right')
+          break
+        case 'split-down':
+          splitActive('bottom')
+          break
+        case 'focus-group-left':
+          focusGroup('left')
+          break
+        case 'focus-group-right':
+          focusGroup('right')
+          break
+        case 'focus-group-up':
+          focusGroup('top')
+          break
+        case 'focus-group-down':
+          focusGroup('bottom')
+          break
         case 'reveal-in-finder':
           if (activePath) window.api.revealInFinder(activePath)
           break
@@ -603,7 +761,7 @@ export default function App(): React.JSX.Element {
           setSidebarView('explorer')
           break
         case 'find-in-files': {
-          const editor = editorRef.current
+          const editor = activeEditor()
           const selection = editor?.getSelection()
           const selected =
             editor &&
@@ -632,9 +790,12 @@ export default function App(): React.JSX.Element {
       refresh,
       closeTab,
       cycleTab,
+      splitActive,
+      focusGroup,
       openFile,
       openBar,
       showSearch,
+      activeEditor,
       activePath,
       closedTabs,
       root
@@ -643,19 +804,20 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => window.api.onMenuAction(runCommand), [runCommand])
 
-  // Cmd/Ctrl+1..9 jumps to a tab. Not a menu item, so handled here.
+  // Cmd/Ctrl+1..9 jumps to a tab in the active group. Not a menu item.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (!hasPrimaryModifier(event) || event.shiftKey || event.altKey) return
       if (!/^[1-9]$/.test(event.key)) return
-      const path = openPaths[Number(event.key) - 1]
+      const group = layout.groups[layout.activeGroup]
+      const path = group?.paths[Number(event.key) - 1]
       if (!path) return
       event.preventDefault()
-      setActivePath(path)
+      setLayout(activateInGroup(layout, group.id, path))
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [openPaths])
+  }, [layout])
 
   // Refuse to close the window over unsaved changes unless the user confirms.
   useEffect(() => {
@@ -700,6 +862,7 @@ export default function App(): React.JSX.Element {
   const appClass = ['app', isMac && 'is-mac', !sidebarVisible && 'sidebar-hidden']
     .filter(Boolean)
     .join(' ')
+  const showEmpty = groupIds.length === 1 && !activeModel
 
   return (
     <WorkspaceContext.Provider value={workspace}>
@@ -740,16 +903,33 @@ export default function App(): React.JSX.Element {
             <EmptyState title="Loading editor…" />
           ) : (
             <>
-              <Tabs
-                paths={openPaths}
-                activePath={activePath}
-                dirty={dirty}
-                conflicts={conflicts}
-                onSelect={setActivePath}
-                onClose={closeTab}
-              />
-              <EditorPane model={activeModel} onReady={handleEditorReady} />
-              {!activeModel &&
+              <div className="layout">
+                <LayoutView
+                  node={layout.root}
+                  renderGroup={(id) => {
+                    const group = layout.groups[id]
+                    if (!group) return null
+                    return (
+                      <EditorGroup
+                        key={id}
+                        group={group}
+                        active={id === layout.activeGroup}
+                        multiple={groupIds.length > 1}
+                        model={group.active ? buffers.get(group.active) : null}
+                        dirty={dirty}
+                        conflicts={conflicts}
+                        onActivate={() => setActiveGroup(id)}
+                        onSelect={(path) =>
+                          setLayout((current) => activateInGroup(current, id, path))
+                        }
+                        onClose={(path) => closeTab(path, id)}
+                        onEditorReady={handleEditorReady}
+                      />
+                    )
+                  }}
+                />
+              </div>
+              {showEmpty &&
                 (root ? (
                   <EmptyState
                     hints={[

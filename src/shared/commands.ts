@@ -10,6 +10,12 @@ export type CommandId =
   | 'reopen-closed-tab'
   | 'next-tab'
   | 'previous-tab'
+  | 'split-right'
+  | 'split-down'
+  | 'focus-group-left'
+  | 'focus-group-right'
+  | 'focus-group-up'
+  | 'focus-group-down'
   | 'reveal-in-finder'
   | 'copy-path'
   | 'copy-relative-path'
@@ -85,13 +91,49 @@ export const COMMANDS: readonly Command[] = [
     menu: 'view',
     group: 1
   },
-  { id: 'next-tab', label: 'Next Tab', accelerator: 'CmdOrCtrl+Alt+Right', menu: 'view', group: 2 },
+  { id: 'next-tab', label: 'Next Tab', accelerator: 'CmdOrCtrl+Shift+]', menu: 'view', group: 2 },
   {
     id: 'previous-tab',
     label: 'Previous Tab',
-    accelerator: 'CmdOrCtrl+Alt+Left',
+    accelerator: 'CmdOrCtrl+Shift+[',
     menu: 'view',
     group: 2
+  },
+  { id: 'split-right', label: 'Split Right', accelerator: 'CmdOrCtrl+\\', menu: 'view', group: 3 },
+  {
+    id: 'split-down',
+    label: 'Split Down',
+    accelerator: 'CmdOrCtrl+Alt+\\',
+    menu: 'view',
+    group: 3
+  },
+  {
+    id: 'focus-group-left',
+    label: 'Focus Group Left',
+    accelerator: 'CmdOrCtrl+Alt+Left',
+    menu: 'view',
+    group: 4
+  },
+  {
+    id: 'focus-group-right',
+    label: 'Focus Group Right',
+    accelerator: 'CmdOrCtrl+Alt+Right',
+    menu: 'view',
+    group: 4
+  },
+  {
+    id: 'focus-group-up',
+    label: 'Focus Group Up',
+    accelerator: 'CmdOrCtrl+Alt+Up',
+    menu: 'view',
+    group: 4
+  },
+  {
+    id: 'focus-group-down',
+    label: 'Focus Group Down',
+    accelerator: 'CmdOrCtrl+Alt+Down',
+    menu: 'view',
+    group: 4
   },
   { id: 'quick-open', label: 'Go to File…', accelerator: 'CmdOrCtrl+P', menu: 'go', group: 1 },
   {

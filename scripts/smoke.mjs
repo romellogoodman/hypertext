@@ -397,6 +397,70 @@ try {
     await page.waitForFunction(() => !document.querySelector('.sheet'), null, { timeout: 5_000 })
   })
 
+  await step('splits the editor and moves focus between groups', async () => {
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('split-right').click()
+    )
+    await page.waitForFunction(
+      () => document.querySelectorAll('.editor-group').length === 2,
+      null,
+      {
+        timeout: 5_000
+      }
+    )
+    // The new group is active and shows the same file.
+    const names = await page.locator('.editor-group.active .tab.active .tab-name').allTextContents()
+    if (names.length !== 1) throw new Error(`active group has ${names.length} active tabs`)
+    const groupsBefore = await page.evaluate(() =>
+      [...document.querySelectorAll('.editor-group')].map((el) => el.classList.contains('active'))
+    )
+    if (!groupsBefore[1] || groupsBefore[0])
+      throw new Error('the new right-hand group should be active')
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('focus-group-left').click()
+    )
+    await page.waitForFunction(
+      () => document.querySelectorAll('.editor-group')[0]?.classList.contains('active'),
+      null,
+      { timeout: 5_000 }
+    )
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('split-down').click()
+    )
+    await page.waitForFunction(
+      () => document.querySelectorAll('.editor-group').length === 3,
+      null,
+      {
+        timeout: 5_000
+      }
+    )
+    await shot('04g-splits')
+    // Closing the only tab in the new group closes the group.
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
+    await page.waitForFunction(
+      () => document.querySelectorAll('.editor-group').length === 2,
+      null,
+      {
+        timeout: 5_000
+      }
+    )
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('focus-group-right').click()
+    )
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
+    await page.waitForFunction(
+      () => document.querySelectorAll('.editor-group').length === 1,
+      null,
+      {
+        timeout: 5_000
+      }
+    )
+    const saved = await page.evaluate(() =>
+      Object.keys(localStorage).some((key) => key.startsWith('hypertext.layout:'))
+    )
+    if (!saved) throw new Error('layout was not persisted')
+  })
+
   await step('searches across files from the sidebar', async () => {
     await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu().getMenuItemById('find-in-files').click()

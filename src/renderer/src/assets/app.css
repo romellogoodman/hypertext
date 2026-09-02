@@ -1109,3 +1109,61 @@ kbd {
   color: inherit;
   border-radius: 2px;
 }
+
+/* Editor groups and splits */
+
+.layout {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.split {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.split.row {
+  flex-direction: row;
+}
+
+.split.column {
+  flex-direction: column;
+}
+
+.split-child {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.split.row > .split-child + .split-child {
+  border-left: 1px solid var(--border);
+}
+
+.split.column > .split-child + .split-child {
+  border-top: 1px solid var(--border);
+}
+
+.editor-group {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.editor-group.multiple:not(.active) .tab.active {
+  color: var(--fg-tab-inactive);
+}
+
+.editor-group.multiple:not(.active) .tab.active::before {
+  opacity: 0.35;
+}
