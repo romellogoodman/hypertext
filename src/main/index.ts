@@ -8,7 +8,13 @@ import * as store from './fs'
 import { log } from './log'
 import { Workspace } from './workspace'
 import { showContextMenu } from './contextMenu'
-import { cancelSearch, replaceInFiles, runSearch, type ReplaceRequest } from './search'
+import {
+  cancelSearch,
+  replaceInFiles,
+  runSearch,
+  shutdownSearch,
+  type ReplaceRequest
+} from './search'
 import type { SearchRequest } from '../shared/search'
 
 const workspace = new Workspace((event) => {
@@ -251,7 +257,7 @@ app.whenReady().then(() => {
   })
 
   // Git commands usually happen in a terminal; catch up when the user returns.
-  app.on('browser-window-focus', () => void workspace.refreshGit())
+  app.on('browser-window-focus', () => workspace.refreshGitOnFocus())
 
   // Packaged builds get the icon from build/icon.icns; in development the
   // Dock would otherwise show Electron's own icon.
@@ -265,6 +271,8 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
+
+app.on('will-quit', () => shutdownSearch())
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

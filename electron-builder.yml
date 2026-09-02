@@ -12,6 +12,8 @@ files:
   - '!{scripts,agent_docs,.github,CLAUDE.md}'
 asarUnpack:
   - resources/**
+  # worker_threads cannot read scripts out of an asar; main is small, unpack it whole.
+  - out/main/**
 win:
   executableName: hypertext
 nsis:

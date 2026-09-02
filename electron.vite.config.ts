@@ -3,7 +3,17 @@ import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  main: {},
+  main: {
+    build: {
+      rollupOptions: {
+        // The search worker is its own entry so main can spawn it by path.
+        input: {
+          index: resolve('src/main/index.ts'),
+          searchWorker: resolve('src/main/searchWorker.ts')
+        }
+      }
+    }
+  },
   preload: {},
   renderer: {
     // electron-vite leaves the renderer unminified by default; Monaco alone is

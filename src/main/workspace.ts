@@ -8,7 +8,14 @@ import { log } from './log'
 
 const execFileAsync = promisify(execFile)
 const MAX_INDEX = 100_000
-const DEBOUNCE_MS = 200
+/** Tree and open-buffer updates: what the user sees change. */
+const TREE_DEBOUNCE_MS = 200
+/** The full index rebuild coalesces bursts (installs, builds) more aggressively. */
+const INDEX_DEBOUNCE_MS = 1000
+/** git status is the most expensive step; give it its own trailing window. */
+const GIT_DEBOUNCE_MS = 750
+/** A focus-triggered refresh is skipped this soon after the last one. */
+const GIT_FOCUS_MIN_GAP_MS = 2000
 const NO_REPO: GitState = { repo: false, branch: null, ahead: 0, behind: 0, entries: [] }
 /** Directory names never indexed, watched, or searched, at any depth. */
 const SKIPPED_DIRS = new Set(['node_modules', '.git'])
@@ -76,11 +83,13 @@ export class Workspace {
   private isRepo = false
   private pendingDirs = new Set<string>()
   private pendingFiles = new Set<string>()
-  private pendingIndex = false
-  private pendingGit = false
-  private flushTimer: NodeJS.Timeout | null = null
+  private treeTimer: NodeJS.Timeout | null = null
+  private indexTimer: NodeJS.Timeout | null = null
+  private gitTimer: NodeJS.Timeout | null = null
   private gitRunning = false
   private gitQueued = false
+  private lastGitAt = 0
+  private lastGitStamp = ''
   private files: string[] = []
 
   constructor(private readonly emit: Emit) {}
@@ -95,12 +104,13 @@ export class Workspace {
   }
 
   async close(): Promise<void> {
-    if (this.flushTimer) clearTimeout(this.flushTimer)
-    this.flushTimer = null
+    for (const timer of [this.treeTimer, this.indexTimer, this.gitTimer])
+      if (timer) clearTimeout(timer)
+    this.treeTimer = this.indexTimer = this.gitTimer = null
     this.pendingDirs.clear()
     this.pendingFiles.clear()
-    this.pendingIndex = false
-    this.pendingGit = false
+    this.lastGitAt = 0
+    this.lastGitStamp = ''
     this.watcher?.close()
     this.watcher = null
     this.ignoreTree = null
@@ -117,7 +127,20 @@ export class Workspace {
     return this.files
   }
 
-  /** Re-run git status now (used when the window regains focus). */
+  /**
+   * Git status on window focus, skipped when it ran a moment ago or nothing
+   * in .git moved since (index, HEAD, packed-refs mtimes). Git commands in a
+   * terminal change those files, so this still catches up on every real change.
+   */
+  refreshGitOnFocus(): void {
+    const root = this.root
+    if (!root || !this.isRepo) return
+    if (Date.now() - this.lastGitAt < GIT_FOCUS_MIN_GAP_MS) return
+    if (gitStamp(root) === this.lastGitStamp) return
+    void this.refreshGit()
+  }
+
+  /** Re-run git status now. */
   async refreshGit(): Promise<void> {
     const root = this.root
     if (!root) return
@@ -127,8 +150,13 @@ export class Workspace {
     }
     this.gitRunning = true
     try {
+      const stamp = this.isRepo ? gitStamp(root) : ''
       const state = this.isRepo ? await gitStatus(root) : NO_REPO
-      if (this.root === root) this.emit({ type: 'git', root, state })
+      if (this.root === root) {
+        this.lastGitAt = Date.now()
+        this.lastGitStamp = stamp
+        this.emit({ type: 'git', root, state })
+      }
     } finally {
       this.gitRunning = false
       if (this.gitQueued) {
@@ -167,51 +195,68 @@ export class Workspace {
     const segments = rel.split('/')
     if (segments[0] === '.git') {
       // Only the bits of .git that mean "the branch or index moved".
-      if (rel === '.git/HEAD' || rel === '.git/index' || rel.startsWith('.git/refs/'))
-        this.pendingGit = true
-      else return
-    } else {
-      if (path.basename(rel) === '.gitignore')
-        tree.invalidate(path.posix.dirname(rel) === '.' ? '' : path.posix.dirname(rel))
-      let isDirectory = false
-      let exists = true
-      try {
-        isDirectory = fs.statSync(path.join(root, rel)).isDirectory()
-      } catch {
-        exists = false
+      if (
+        rel === '.git/HEAD' ||
+        rel === '.git/index' ||
+        rel === '.git/packed-refs' ||
+        rel.startsWith('.git/refs/')
+      ) {
+        this.scheduleGit()
       }
-      if (tree.ignores(rel, isDirectory)) return
-      // `rename` covers create, delete, and rename: the parent's listing
-      // changed. `change` (and a rename that lands on an existing file, which
-      // is how atomic saves look) means contents may have changed.
-      if (event === 'rename') {
-        this.pendingDirs.add(path.join(root, path.dirname(rel)))
-        this.pendingIndex = true
-      }
-      if (!isDirectory) this.pendingFiles.add(path.join(root, rel))
-      if (!exists) this.pendingIndex = true
-      this.pendingGit = true
+      return
     }
-    if (this.flushTimer) clearTimeout(this.flushTimer)
-    this.flushTimer = setTimeout(() => void this.flush(), DEBOUNCE_MS)
+    if (path.basename(rel) === '.gitignore') {
+      const dir = path.posix.dirname(rel)
+      tree.invalidate(dir === '.' ? '' : dir)
+    }
+    let isDirectory = false
+    let exists = true
+    try {
+      isDirectory = fs.statSync(path.join(root, rel)).isDirectory()
+    } catch {
+      exists = false
+    }
+    if (tree.ignores(rel, isDirectory)) return
+    // `rename` covers create, delete, and rename: the parent's listing
+    // changed. `change` (and a rename that lands on an existing file, which
+    // is how atomic saves look) means contents may have changed.
+    if (event === 'rename' || !exists) {
+      this.pendingDirs.add(path.join(root, path.dirname(rel)))
+      this.scheduleIndex()
+    }
+    if (!isDirectory) this.pendingFiles.add(path.join(root, rel))
+    if (this.treeTimer) clearTimeout(this.treeTimer)
+    this.treeTimer = setTimeout(() => this.flushTree(), TREE_DEBOUNCE_MS)
+    this.scheduleGit()
   }
 
-  private async flush(): Promise<void> {
+  private flushTree(): void {
     const root = this.root
     if (!root) return
-    this.flushTimer = null
+    this.treeTimer = null
     const dirs = [...this.pendingDirs]
     const files = [...this.pendingFiles]
-    const reindex = this.pendingIndex
-    const git = this.pendingGit
     this.pendingDirs.clear()
     this.pendingFiles.clear()
-    this.pendingIndex = false
-    this.pendingGit = false
     if (dirs.length) this.emit({ type: 'changed', root, dirs })
     if (files.length) this.emit({ type: 'files-changed', root, paths: files })
-    if (reindex) await this.publishIndex()
-    if (git) await this.refreshGit()
+  }
+
+  private scheduleIndex(): void {
+    if (this.indexTimer) clearTimeout(this.indexTimer)
+    this.indexTimer = setTimeout(() => {
+      this.indexTimer = null
+      void this.publishIndex()
+    }, INDEX_DEBOUNCE_MS)
+  }
+
+  private scheduleGit(): void {
+    if (!this.isRepo) return
+    if (this.gitTimer) clearTimeout(this.gitTimer)
+    this.gitTimer = setTimeout(() => {
+      this.gitTimer = null
+      void this.refreshGit()
+    }, GIT_DEBOUNCE_MS)
   }
 
   private async publishIndex(): Promise<void> {
@@ -224,6 +269,19 @@ export class Workspace {
       this.emit({ type: 'index', root, files })
     }
   }
+}
+
+/** mtimes of the .git files that change when history, the index, or the branch does. */
+function gitStamp(root: string): string {
+  return ['index', 'HEAD', 'packed-refs']
+    .map((name) => {
+      try {
+        return String(fs.statSync(path.join(root, '.git', name)).mtimeMs)
+      } catch {
+        return '-'
+      }
+    })
+    .join('|')
 }
 
 async function isGitRepo(root: string): Promise<boolean> {

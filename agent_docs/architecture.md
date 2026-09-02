@@ -38,7 +38,10 @@ starts the workspace, which pushes `workspace-event` messages
   walk that honors every `.gitignore` it passes through. Capped at 100k
   entries.
 - `changed`: absolute directories whose listing changed, from one recursive
-  `fs.watch` on the root (FSEvents on macOS) debounced 200 ms. Events for
+  `fs.watch` on the root (FSEvents on macOS). Three separate debounces
+  follow an event: tree and open-buffer updates after 200 ms, the full index
+  rebuild after 1 s of quiet (so installs and builds coalesce), and git
+  status after 750 ms. Events for
   `node_modules` and `.git` at any depth are dropped, as are paths matched
   by any `.gitignore` above them (`IgnoreTree`, loaded lazily per directory
   and invalidated when a `.gitignore` changes). `.git/HEAD`, `.git/index`,
@@ -50,10 +53,11 @@ starts the workspace, which pushes `workspace-event` messages
 - `git`: branch, ahead/behind, and every changed, untracked, or ignored path
   from one `git --no-optional-locks status --porcelain=v2 --branch -z
 --ignored=matching` call (`matching` is about ten times cheaper than the
-  traditional `--ignored` on large repos). Refreshed after any fs batch and
-  whenever the window regains focus. `repo: false` when git is missing or the
-  root is not a repo's top level. On open, the index and git status run in
-  parallel.
+  traditional `--ignored` on large repos). Refreshed after fs events (see
+  above) and on window focus, where it is skipped if it ran within 2 s or the
+  mtimes of `.git/index`, `HEAD`, and `packed-refs` are unchanged since.
+  `repo: false` when git is missing or the root is not a repo's top level. On
+  open, the index and git status run in parallel.
 
 The renderer compares each event's `root` against a ref (not React state) so
 events that arrive before the re-render are still attributed correctly.
@@ -108,11 +112,18 @@ confirmation answer yes; only the smoke test sets it.
 ## Search
 
 `src/shared/search.ts` builds the regex (escaping, whole word via Unicode
-lookarounds, case flag) and finds matches per line. `src/main/search.ts` runs
-it over the workspace index with a 16-way read pool, skipping files over 1 MB
-and binaries, applying include/exclude globs through picomatch (a bare name
-matches at any depth and everything beneath it), and streams `search-results`
-batches followed by `search-done`; a new search cancels the previous one.
+lookarounds, case flag) and finds matches per line. `src/main/search.ts`
+filters the workspace index through picomatch globs (a bare name matches at
+any depth and everything beneath it; the filtered list is cached per
+include/exclude/index) and hands chunks of 48 paths to a pool of
+`worker_threads` running `src/main/searchWorker.ts`, which reads each file
+(skipping over 1 MB and binaries) and scans it. Main only merges results and
+streams `search-results` batches followed by `search-done`; scanning used to
+block main for up to two seconds per query. Workers start on the first
+search and exit after a minute idle. The worker is its own electron-vite
+entry (`out/main/searchWorker.js`) and `out/main` is unpacked from the asar
+because worker threads cannot load scripts from inside it. A new search
+cancels the previous one.
 Each match carries a bounded window of its line (`text` plus `textStart`),
 never the whole line: in a non-git folder a "line" can be a megabyte of
 minified bundle, and 5,000 of those cost 700 MB of renderer memory.
