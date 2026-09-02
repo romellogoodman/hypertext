@@ -71,3 +71,38 @@ export async function writeFile(file: string, content: string): Promise<void> {
   const target = assertInsideRoot(file)
   await fs.writeFile(target, content, 'utf8')
 }
+
+export async function createFile(file: string): Promise<void> {
+  const target = assertInsideRoot(file)
+  await fs.writeFile(target, '', { encoding: 'utf8', flag: 'wx' })
+}
+
+export async function createDirectory(dir: string): Promise<void> {
+  const target = assertInsideRoot(dir)
+  await fs.mkdir(target)
+}
+
+export async function renamePath(from: string, to: string): Promise<void> {
+  const source = assertInsideRoot(from)
+  const target = assertInsideRoot(to)
+  try {
+    await fs.access(target)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    await fs.rename(source, target)
+    return
+  }
+  throw new Error(`${path.basename(target)} already exists`)
+}
+
+export async function removePath(target: string): Promise<void> {
+  await fs.rm(assertInsideRoot(target), { recursive: true, force: true })
+}
+
+export function insideRoot(target: string): string {
+  return assertInsideRoot(target)
+}
+
+export function getRoot(): string | null {
+  return root
+}

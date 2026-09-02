@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { HypertextApi, MenuAction, WorkspaceEvent } from '../shared/types'
+import type { ContextAction, HypertextApi, MenuAction, WorkspaceEvent } from '../shared/types'
 
 const api: HypertextApi = {
   getInitialPath: () => ipcRenderer.invoke('initial-path'),
@@ -15,6 +15,17 @@ const api: HypertextApi = {
   readDir: (path) => ipcRenderer.invoke('read-dir', path),
   readFile: (path) => ipcRenderer.invoke('read-file', path),
   writeFile: (path, content) => ipcRenderer.invoke('write-file', path, content),
+  createFile: (path) => ipcRenderer.invoke('create-file', path),
+  createDirectory: (path) => ipcRenderer.invoke('create-directory', path),
+  renamePath: (from, to) => ipcRenderer.invoke('rename-path', from, to),
+  trashPath: (path) => ipcRenderer.invoke('trash-path', path),
+  revealInFinder: (path) => ipcRenderer.send('reveal-in-finder', path),
+  showContextMenu: (target) => ipcRenderer.send('show-context-menu', target),
+  onContextAction: (callback) => {
+    const listener = (_event: unknown, action: ContextAction): void => callback(action)
+    ipcRenderer.on('context-action', listener)
+    return () => ipcRenderer.removeListener('context-action', listener)
+  },
   confirmDiscard: (count) => ipcRenderer.sendSync('confirm-discard', count),
   onMenuAction: (callback) => {
     const listener = (_event: unknown, action: MenuAction): void => callback(action)

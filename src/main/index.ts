@@ -1,11 +1,12 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
-import { join, resolve } from 'path'
+import { basename, join, resolve } from 'path'
 import { statSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { installMenu } from './menu'
 import * as store from './fs'
 import { Workspace } from './workspace'
+import { showContextMenu } from './contextMenu'
 
 const workspace = new Workspace((event) => {
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('workspace-event', event)
@@ -84,7 +85,58 @@ function kindOf(target: string): 'directory' | 'file' | null {
   }
 }
 
+// Native confirmation. HYPERTEXT_AUTO_CONFIRM=1 (the smoke test) picks the
+// first button without showing anything, since Playwright cannot drive
+// native dialogs.
+async function confirm(
+  win: BrowserWindow | null,
+  options: Electron.MessageBoxOptions & { buttons: string[] }
+): Promise<boolean> {
+  if (process.env.HYPERTEXT_AUTO_CONFIRM) return true
+  const result = win
+    ? await dialog.showMessageBox(win, options)
+    : await dialog.showMessageBox(options)
+  return result.response === 0
+}
+
 function registerIpc(): void {
+  ipcMain.handle('create-file', (_event, file: string) => store.createFile(file))
+  ipcMain.handle('create-directory', (_event, dir: string) => store.createDirectory(dir))
+  ipcMain.handle('rename-path', (_event, from: string, to: string) => store.renamePath(from, to))
+  ipcMain.handle('trash-path', async (event, target: string) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const resolved = store.insideRoot(target)
+    const name = basename(resolved)
+    const ok = await confirm(win, {
+      type: 'warning',
+      buttons: ['Move to Trash', 'Cancel'],
+      defaultId: 0,
+      cancelId: 1,
+      message: `Delete '${name}'?`,
+      detail: 'You can restore it from the Trash.'
+    })
+    if (!ok) return false
+    try {
+      await shell.trashItem(resolved)
+    } catch {
+      const permanent = await confirm(win, {
+        type: 'warning',
+        buttons: ['Delete Permanently', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        message: `The Trash is not available. Delete '${name}' permanently?`
+      })
+      if (!permanent) return false
+      await store.removePath(resolved)
+    }
+    return true
+  })
+  ipcMain.on('reveal-in-finder', (_event, target: string) => shell.showItemInFolder(target))
+  ipcMain.on('show-context-menu', (event, target) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (win) showContextMenu(win, target)
+  })
+
   ipcMain.handle('initial-path', () => {
     const path = pendingPath ?? pathFromArgv()
     pendingPath = null

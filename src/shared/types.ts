@@ -46,6 +46,20 @@ export type PathKind = 'directory' | 'file'
 /** What to do about a save when the file changed on disk since it was loaded. */
 export type OverwriteChoice = 'overwrite' | 'reload' | 'cancel'
 
+/** What was right-clicked in the tree. */
+export interface ContextTarget {
+  path: string
+  isDirectory: boolean
+  isRoot: boolean
+}
+
+/** Context-menu choices that the renderer has to act on (the rest main handles). */
+export interface ContextAction {
+  action: 'new-file' | 'new-folder' | 'rename' | 'delete' | 'find-in-folder'
+  /** For new-file/new-folder: the parent directory. Otherwise the target. */
+  path: string
+}
+
 /** The bridge the preload script exposes as `window.api`. */
 export interface HypertextApi {
   /** Path passed on the command line or handed over by the OS before the window existed. */
@@ -63,6 +77,14 @@ export interface HypertextApi {
   readDir(path: string): Promise<DirEntry[]>
   readFile(path: string): Promise<string>
   writeFile(path: string, content: string): Promise<void>
+  createFile(path: string): Promise<void>
+  createDirectory(path: string): Promise<void>
+  renamePath(from: string, to: string): Promise<void>
+  /** Confirms, then moves to the Trash. False if the user cancelled. */
+  trashPath(path: string): Promise<boolean>
+  revealInFinder(path: string): void
+  showContextMenu(target: ContextTarget): void
+  onContextAction(callback: (action: ContextAction) => void): () => void
   /** Synchronous native dialog. True means the user chose to discard unsaved changes. */
   confirmDiscard(count: number): boolean
   /** Subscribe to app-menu actions. Returns an unsubscribe function. */

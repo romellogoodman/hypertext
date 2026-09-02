@@ -9,7 +9,7 @@ import { loadSetting, saveSetting } from './lib/storage'
 import { basename, dirname, isInside } from './lib/paths'
 import { hasPrimaryModifier } from './lib/keys'
 import { GitDecorations, NO_GIT } from './lib/git'
-import { WorkspaceContext, toRelative } from './lib/workspaceContext'
+import { WorkspaceContext, toRelative, type TreeEdit } from './lib/workspaceContext'
 import { Sidebar } from './components/Sidebar'
 import { Tabs } from './components/Tabs'
 import { EditorPane } from './components/EditorPane'
@@ -23,6 +23,15 @@ const buffers = new BufferStore()
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/** Errors from main arrive wrapped ("Error invoking remote method 'x': Error: EEXIST: ..."). */
+function fsErrorMessage(error: unknown): string {
+  const raw = errorMessage(error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+  if (/EEXIST|already exists/.test(raw)) return 'Something with that name already exists'
+  if (/ENOENT/.test(raw)) return 'That file or folder no longer exists'
+  if (/EACCES|EPERM/.test(raw)) return 'Permission denied'
+  return raw
 }
 
 function accelerator(id: CommandId): string {
@@ -56,6 +65,8 @@ export default function App(): React.JSX.Element {
   const [dirVersions, setDirVersions] = useState<Map<string, number>>(() => new Map())
   const [bar, setBar] = useState<BarSession | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [treeEdit, setTreeEdit] = useState<TreeEdit | null>(null)
+  const [treeEditError, setTreeEditError] = useState<string | null>(null)
 
   // The root the workspace events should match. A ref because events can
   // arrive before React has re-rendered with the new root.
@@ -285,6 +296,103 @@ export default function App(): React.JSX.Element {
     [openPaths, activePath]
   )
 
+  // Delete from the context menu: main confirms and trashes; we close tabs.
+  const deletePath = useCallback(
+    async (path: string) => {
+      const affected = openPaths.filter((open) => open === path || open.startsWith(path + '/'))
+      const dirtyCount = affected.filter((open) => buffers.isDirty(open)).length
+      if (dirtyCount > 0 && !window.api.confirmDiscard(dirtyCount)) return
+      try {
+        if (!(await window.api.trashPath(path))) return
+      } catch (error) {
+        setNotice(`Delete failed: ${fsErrorMessage(error)}`)
+        return
+      }
+      for (const open of affected) buffers.close(open)
+      const remaining = openPaths.filter((open) => !affected.includes(open))
+      setOpenPaths(remaining)
+      if (activePath && affected.includes(activePath)) setActivePath(remaining[0] ?? null)
+      setNotice(`Moved ${basename(path)} to the Trash`)
+    },
+    [openPaths, activePath]
+  )
+
+  const cancelTreeEdit = useCallback(() => {
+    setTreeEdit(null)
+    setTreeEditError(null)
+  }, [])
+
+  // New File, New Folder, and Rename all end here with the typed name.
+  const submitTreeEdit = useCallback(
+    async (name: string) => {
+      if (!treeEdit) return
+      if (/[\\/]/.test(name) || name === '.' || name === '..') {
+        setTreeEditError('Names cannot contain slashes')
+        return
+      }
+      try {
+        if (treeEdit.kind === 'rename') {
+          const from = treeEdit.path
+          const to = `${dirname(from)}/${name}`
+          const affected = openPaths.filter((open) => open === from || open.startsWith(from + '/'))
+          if (affected.some((open) => buffers.isDirty(open))) {
+            setTreeEditError('Save your changes before renaming')
+            return
+          }
+          await window.api.renamePath(from, to)
+          // Move open tabs to their new paths, keeping content and history.
+          const mapping = new Map(affected.map((open) => [open, to + open.slice(from.length)]))
+          for (const [oldPath, newPath] of mapping) {
+            const content = buffers.get(oldPath)?.getValue() ?? ''
+            buffers.close(oldPath)
+            buffers.open(newPath, content)
+          }
+          const remap = (candidate: string): string => mapping.get(candidate) ?? candidate
+          setOpenPaths((paths) => paths.map(remap))
+          setRecent((list) => list.map(remap))
+          setClosedTabs((stack) => stack.map(remap))
+          setActivePath((current) => (current ? remap(current) : current))
+        } else {
+          const target = `${treeEdit.parent}/${name}`
+          if (treeEdit.kind === 'new-folder') {
+            await window.api.createDirectory(target)
+          } else {
+            await window.api.createFile(target)
+            await openFile(target)
+          }
+        }
+        setTreeEdit(null)
+        setTreeEditError(null)
+      } catch (error) {
+        setTreeEditError(fsErrorMessage(error))
+      }
+    },
+    [treeEdit, openPaths, openFile]
+  )
+
+  useEffect(
+    () =>
+      window.api.onContextAction(({ action, path }) => {
+        switch (action) {
+          case 'new-file':
+          case 'new-folder':
+            setTreeEditError(null)
+            setTreeEdit({ kind: action, parent: path })
+            break
+          case 'rename':
+            setTreeEditError(null)
+            setTreeEdit({ kind: 'rename', path })
+            break
+          case 'delete':
+            void deletePath(path)
+            break
+          case 'find-in-folder':
+            break
+        }
+      }),
+    [deletePath]
+  )
+
   const saveActive = useCallback(async () => {
     const model = activePath ? buffers.get(activePath) : null
     if (!activePath || !model) return
@@ -377,6 +485,15 @@ export default function App(): React.JSX.Element {
         case 'previous-tab':
           cycleTab(-1)
           break
+        case 'reveal-in-finder':
+          if (activePath) window.api.revealInFinder(activePath)
+          break
+        case 'copy-path':
+          if (activePath) void navigator.clipboard.writeText(activePath)
+          break
+        case 'copy-relative-path':
+          if (activePath) void navigator.clipboard.writeText(toRelative(root, activePath))
+          break
         case 'toggle-sidebar':
           setSidebarVisible((visible) => !visible)
           break
@@ -391,7 +508,18 @@ export default function App(): React.JSX.Element {
           break
       }
     },
-    [openFolder, saveActive, refresh, closeTab, cycleTab, openFile, openBar, activePath, closedTabs]
+    [
+      openFolder,
+      saveActive,
+      refresh,
+      closeTab,
+      cycleTab,
+      openFile,
+      openBar,
+      activePath,
+      closedTabs,
+      root
+    ]
   )
 
   useEffect(() => window.api.onMenuAction(runCommand), [runCommand])
@@ -437,7 +565,18 @@ export default function App(): React.JSX.Element {
     return [...app, ...bar.editorActions]
   }, [bar, runCommand])
 
-  const workspace = useMemo(() => ({ root, git, dirVersions }), [root, git, dirVersions])
+  const workspace = useMemo(
+    () => ({
+      root,
+      git,
+      dirVersions,
+      edit: treeEdit,
+      editError: treeEditError,
+      onEditSubmit: (name: string) => void submitTreeEdit(name),
+      onEditCancel: cancelTreeEdit
+    }),
+    [root, git, dirVersions, treeEdit, treeEditError, submitTreeEdit, cancelTreeEdit]
+  )
   const recentRelative = useMemo(() => recent.map((path) => toRelative(root, path)), [recent, root])
   const appClass = ['app', isMac && 'is-mac', !sidebarVisible && 'sidebar-hidden']
     .filter(Boolean)
@@ -459,8 +598,9 @@ export default function App(): React.JSX.Element {
             onGotoLine={gotoLine}
           />
         </header>
-        {sidebarVisible && (
+        {sidebarVisible && root && (
           <Sidebar
+            root={root}
             entries={entries}
             treeKey={treeKey}
             activePath={activePath}
@@ -468,6 +608,7 @@ export default function App(): React.JSX.Element {
             onOpenFile={(path) => void openFile(path)}
           />
         )}
+        {sidebarVisible && !root && <aside className="sidebar" />}
         <main className="main">
           {fatal ? (
             <EmptyState title="The editor failed to load" detail={fatal} />

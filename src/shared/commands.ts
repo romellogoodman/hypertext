@@ -10,6 +10,9 @@ export type CommandId =
   | 'reopen-closed-tab'
   | 'next-tab'
   | 'previous-tab'
+  | 'reveal-in-finder'
+  | 'copy-path'
+  | 'copy-relative-path'
   | 'toggle-sidebar'
   | 'quick-open'
   | 'command-palette'
@@ -43,6 +46,21 @@ export const COMMANDS: readonly Command[] = [
     accelerator: 'CmdOrCtrl+Shift+T',
     menu: 'file',
     group: 3
+  },
+  {
+    id: 'reveal-in-finder',
+    label: 'Reveal in Finder',
+    accelerator: 'Alt+CmdOrCtrl+R',
+    menu: 'file',
+    group: 4
+  },
+  { id: 'copy-path', label: 'Copy Path', accelerator: 'Alt+CmdOrCtrl+C', menu: 'file', group: 4 },
+  {
+    id: 'copy-relative-path',
+    label: 'Copy Relative Path',
+    accelerator: 'Alt+Shift+CmdOrCtrl+C',
+    menu: 'file',
+    group: 4
   },
   {
     id: 'toggle-sidebar',

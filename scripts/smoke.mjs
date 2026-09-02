@@ -71,7 +71,7 @@ const app = await electron.launch({
   executablePath: require('electron'),
   // Chromium's sandbox needs user namespaces, which CI runners often block.
   args: [...(process.env.CI ? ['--no-sandbox'] : []), projectRoot, folder],
-  env: { ...process.env, HYPERTEXT_USER_DATA: userData },
+  env: { ...process.env, HYPERTEXT_USER_DATA: userData, HYPERTEXT_AUTO_CONFIRM: '1' },
   timeout: 30_000
 })
 
@@ -157,6 +157,82 @@ try {
       Menu.getApplicationMenu().getMenuItemById('toggle-sidebar').click()
     )
     await page.waitForSelector('.sidebar', { timeout: 5_000 })
+  })
+
+  // The native context menu cannot be clicked by Playwright, so these send
+  // the same messages main would after a menu choice.
+  const sendContext = (action, target) =>
+    app.evaluate(
+      ({ BrowserWindow }, payload) => {
+        BrowserWindow.getAllWindows()[0].webContents.send('context-action', payload)
+      },
+      { action, path: target }
+    )
+
+  await step('creates a file from the context menu', async () => {
+    await sendContext('new-file', folder)
+    await page.waitForSelector('.tree-input', { timeout: 5_000 })
+    await page.keyboard.type('created.md')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(
+      () => document.querySelector('.tab.active .tab-name')?.textContent === 'created.md',
+      null,
+      { timeout: 10_000 }
+    )
+    if (!fs.existsSync(path.join(folder, 'created.md')))
+      throw new Error('created.md is not on disk')
+  })
+
+  await step('renames a file from the context menu', async () => {
+    await sendContext('rename', path.join(folder, 'created.md'))
+    await page.waitForSelector('.tree-input', { timeout: 5_000 })
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a')
+    await page.keyboard.type('renamed.md')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(
+      () => document.querySelector('.tab.active .tab-name')?.textContent === 'renamed.md',
+      null,
+      { timeout: 10_000 }
+    )
+    if (
+      !fs.existsSync(path.join(folder, 'renamed.md')) ||
+      fs.existsSync(path.join(folder, 'created.md'))
+    ) {
+      throw new Error('rename did not happen on disk')
+    }
+  })
+
+  await step('creates a folder from the context menu', async () => {
+    await sendContext('new-folder', folder)
+    await page.waitForSelector('.tree-input', { timeout: 5_000 })
+    await page.keyboard.type('newdir')
+    await page.keyboard.press('Enter')
+    await clickNode('newdir')
+    if (!fs.statSync(path.join(folder, 'newdir')).isDirectory())
+      throw new Error('newdir is not a directory')
+    await shot('03d-tree-edits')
+  })
+
+  await step('moves a file to the Trash from the context menu', async () => {
+    await sendContext('delete', path.join(folder, 'renamed.md'))
+    await page.waitForFunction(
+      () =>
+        ![...document.querySelectorAll('.tab .tab-name')].some(
+          (el) => el.textContent === 'renamed.md'
+        ),
+      null,
+      { timeout: 10_000 }
+    )
+    await page.waitForFunction(
+      () =>
+        ![...document.querySelectorAll('.node .name')].some(
+          (el) => el.textContent === 'renamed.md'
+        ),
+      null,
+      { timeout: 10_000 }
+    )
+    if (fs.existsSync(path.join(folder, 'renamed.md')))
+      throw new Error('renamed.md is still on disk')
   })
 
   await step('marks a file dirty after typing, then saves it', async () => {
