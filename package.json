@@ -14,6 +14,7 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "start": "electron-vite preview",
     "smoke": "node scripts/smoke.mjs",
+    "perf": "node scripts/perf.mjs",
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
     "postinstall": "electron-builder install-app-deps",
@@ -26,7 +27,6 @@
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
     "@shikijs/monaco": "^4.4.3",
-    "chokidar": "^5.0.0",
     "fuzzysort": "^4.0.2",
     "ignore": "^7.0.8",
     "monaco-editor": "^0.56.0",

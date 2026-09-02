@@ -34,18 +34,26 @@ starts the workspace, which pushes `workspace-event` messages
 (`WorkspaceEvent` in `src/shared/types.ts`):
 
 - `index`: every file under the root as relative paths, for Go to File. From
-  `git ls-files --cached --others --exclude-standard` in a repo (so nested
-  `.gitignore`s are honored), otherwise a walk that honors the root
-  `.gitignore`. Capped at 100k entries.
-- `changed`: absolute directories whose listing changed, from a chokidar
-  watcher debounced 200ms. The watcher ignores `node_modules`, gitignored
-  paths, and all of `.git` except `HEAD`, `index`, and `refs`.
+  `git ls-files --cached --others --exclude-standard` in a repo, otherwise a
+  walk that honors every `.gitignore` it passes through. Capped at 100k
+  entries.
+- `changed`: absolute directories whose listing changed, from one recursive
+  `fs.watch` on the root (FSEvents on macOS) debounced 200 ms. Events for
+  `node_modules` and `.git` at any depth are dropped, as are paths matched
+  by any `.gitignore` above them (`IgnoreTree`, loaded lazily per directory
+  and invalidated when a `.gitignore` changes). `.git/HEAD`, `.git/index`,
+  and `.git/refs` only trigger a git refresh. A `rename` event means the
+  parent listing changed; a `change`, or a `rename` that lands on an existing
+  file (an atomic save), means contents changed.
 - `files-changed`: absolute paths whose contents changed or that vanished,
   for the open-buffer reload described below.
 - `git`: branch, ahead/behind, and every changed, untracked, or ignored path
-  from one `git status --porcelain=v2 --branch -z --ignored` call. Refreshed
-  after any fs batch and whenever the window regains focus. `repo: false`
-  when git is missing or the root is not a repo's top level.
+  from one `git --no-optional-locks status --porcelain=v2 --branch -z
+--ignored=matching` call (`matching` is about ten times cheaper than the
+  traditional `--ignored` on large repos). Refreshed after any fs batch and
+  whenever the window regains focus. `repo: false` when git is missing or the
+  root is not a repo's top level. On open, the index and git status run in
+  parallel.
 
 The renderer compares each event's `root` against a ref (not React state) so
 events that arrive before the re-render are still attributed correctly.

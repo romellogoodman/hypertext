@@ -1,29 +1,83 @@
-import { watch, type FSWatcher } from 'chokidar'
+import fs, { promises as fsp, type FSWatcher } from 'fs'
 import ignore, { type Ignore } from 'ignore'
 import { execFile } from 'child_process'
-import { promises as fs } from 'fs'
 import path from 'path'
 import { promisify } from 'util'
 import type { GitEntry, GitFileStatus, GitState, WorkspaceEvent } from '../shared/types'
+import { log } from './log'
 
 const execFileAsync = promisify(execFile)
 const MAX_INDEX = 100_000
 const DEBOUNCE_MS = 200
 const NO_REPO: GitState = { repo: false, branch: null, ahead: 0, behind: 0, entries: [] }
+/** Directory names never indexed, watched, or searched, at any depth. */
+const SKIPPED_DIRS = new Set(['node_modules', '.git'])
 
 type Emit = (event: WorkspaceEvent) => void
 
+/**
+ * `.gitignore` files at every depth, loaded on demand and cached. A path is
+ * ignored if any ancestor's `.gitignore` matches it relative to that
+ * ancestor. Negations across files are not modelled; git itself decides for
+ * repos (the index comes from `git ls-files`), this only serves the watcher
+ * and the walk of non-git folders.
+ */
+class IgnoreTree {
+  private matchers = new Map<string, Ignore | null>()
+
+  constructor(private readonly root: string) {}
+
+  /** Forget a directory's `.gitignore` (call when it changes). */
+  invalidate(dirRel: string): void {
+    this.matchers.delete(dirRel)
+  }
+
+  private matcherFor(dirRel: string): Ignore | null {
+    if (this.matchers.has(dirRel)) return this.matchers.get(dirRel) ?? null
+    let matcher: Ignore | null = null
+    try {
+      const text = fs.readFileSync(path.join(this.root, dirRel, '.gitignore'), 'utf8')
+      matcher = ignore().add(text)
+    } catch {
+      matcher = null
+    }
+    this.matchers.set(dirRel, matcher)
+    return matcher
+  }
+
+  /** `rel` is root-relative with forward slashes. */
+  ignores(rel: string, isDirectory: boolean): boolean {
+    if (!rel) return false
+    const segments = rel.split('/')
+    if (segments.some((segment) => SKIPPED_DIRS.has(segment))) return true
+    // Walk from the root down: each ancestor's .gitignore sees the path relative to it.
+    let base = ''
+    for (let i = 0; i <= segments.length - 1; i++) {
+      const matcher = this.matcherFor(base)
+      if (matcher) {
+        const relative = base ? rel.slice(base.length + 1) : rel
+        if (matcher.ignores(relative) || (isDirectory && matcher.ignores(relative + '/')))
+          return true
+      }
+      if (i < segments.length - 1) base = base ? `${base}/${segments[i]}` : segments[i]
+    }
+    return false
+  }
+}
+
 // Everything that keeps the renderer's picture of the open folder current:
-// the flat file index behind Go to File, a chokidar watcher that reports which
-// directories changed, and git status. All of it is per open root and torn
-// down when a different folder opens.
+// the flat file index behind Go to File, a recursive fs.watch that reports
+// which directories and files changed, and git status. All of it is per open
+// root and torn down when a different folder opens.
 export class Workspace {
   private root: string | null = null
   private watcher: FSWatcher | null = null
+  private ignoreTree: IgnoreTree | null = null
   private isRepo = false
   private pendingDirs = new Set<string>()
   private pendingFiles = new Set<string>()
   private pendingIndex = false
+  private pendingGit = false
   private flushTimer: NodeJS.Timeout | null = null
   private gitRunning = false
   private gitQueued = false
@@ -34,19 +88,10 @@ export class Workspace {
   async open(root: string): Promise<void> {
     await this.close()
     this.root = root
+    this.ignoreTree = new IgnoreTree(root)
     this.isRepo = await isGitRepo(root)
-    const matcher = await loadIgnore(root)
-
-    this.watcher = watch(root, {
-      ignoreInitial: true,
-      ignored: (candidate, stats) =>
-        this.shouldIgnore(matcher, candidate, stats?.isDirectory() ?? false)
-    })
-    this.watcher.on('all', (event, changed) => this.onFsEvent(event, changed))
-    this.watcher.on('error', (error) => console.error('watcher', error))
-
-    await this.publishIndex()
-    await this.refreshGit()
+    this.startWatcher(root)
+    await Promise.all([this.publishIndex(), this.refreshGit()])
   }
 
   async close(): Promise<void> {
@@ -55,10 +100,12 @@ export class Workspace {
     this.pendingDirs.clear()
     this.pendingFiles.clear()
     this.pendingIndex = false
-    const watcher = this.watcher
+    this.pendingGit = false
+    this.watcher?.close()
     this.watcher = null
+    this.ignoreTree = null
     this.root = null
-    await watcher?.close()
+    this.files = []
   }
 
   get currentRoot(): string | null {
@@ -91,33 +138,59 @@ export class Workspace {
     }
   }
 
-  private shouldIgnore(matcher: Ignore, candidate: string, isDirectory: boolean): boolean {
-    if (!this.root) return true
-    const rel = path.relative(this.root, candidate).split(path.sep).join('/')
-    if (rel === '' || rel.startsWith('..')) return false
-    const [head] = rel.split('/')
-    if (head === 'node_modules') return true
-    if (head === '.git') {
-      // Only the bits of .git that mean "the branch or index moved".
-      return !(
-        rel === '.git' ||
-        rel === '.git/HEAD' ||
-        rel === '.git/index' ||
-        rel.startsWith('.git/refs')
-      )
+  // One recursive watcher for the whole root (FSEvents on macOS, one
+  // ReadDirectoryChangesW handle on Windows, inotify per directory on Linux).
+  // Nothing here opens a descriptor per directory, which is what took the old
+  // watcher past the 256-descriptor limit a Dock-launched app inherits.
+  private startWatcher(root: string): void {
+    let watcher: FSWatcher
+    try {
+      watcher = fs.watch(root, { recursive: true, persistent: true }, (event, filename) => {
+        if (filename) this.onFsEvent(event, filename.toString())
+      })
+    } catch (error) {
+      log('watcher unavailable', error)
+      return
     }
-    return matcher.ignores(rel) || (isDirectory && matcher.ignores(rel + '/'))
+    let errors = 0
+    watcher.on('error', (error) => {
+      if (errors++ === 0) log('watcher error (further errors suppressed)', error)
+    })
+    this.watcher = watcher
   }
 
-  private onFsEvent(event: string, changed: string): void {
-    if (!this.root) return
-    const rel = path.relative(this.root, changed)
-    if (!rel.startsWith('.git')) {
-      if (event !== 'change') {
-        this.pendingDirs.add(path.dirname(changed))
+  private onFsEvent(event: string, filename: string): void {
+    const root = this.root
+    const tree = this.ignoreTree
+    if (!root || !tree) return
+    const rel = filename.split(path.sep).join('/')
+    const segments = rel.split('/')
+    if (segments[0] === '.git') {
+      // Only the bits of .git that mean "the branch or index moved".
+      if (rel === '.git/HEAD' || rel === '.git/index' || rel.startsWith('.git/refs/'))
+        this.pendingGit = true
+      else return
+    } else {
+      if (path.basename(rel) === '.gitignore')
+        tree.invalidate(path.posix.dirname(rel) === '.' ? '' : path.posix.dirname(rel))
+      let isDirectory = false
+      let exists = true
+      try {
+        isDirectory = fs.statSync(path.join(root, rel)).isDirectory()
+      } catch {
+        exists = false
+      }
+      if (tree.ignores(rel, isDirectory)) return
+      // `rename` covers create, delete, and rename: the parent's listing
+      // changed. `change` (and a rename that lands on an existing file, which
+      // is how atomic saves look) means contents may have changed.
+      if (event === 'rename') {
+        this.pendingDirs.add(path.join(root, path.dirname(rel)))
         this.pendingIndex = true
       }
-      if (event === 'change' || event === 'unlink') this.pendingFiles.add(changed)
+      if (!isDirectory) this.pendingFiles.add(path.join(root, rel))
+      if (!exists) this.pendingIndex = true
+      this.pendingGit = true
     }
     if (this.flushTimer) clearTimeout(this.flushTimer)
     this.flushTimer = setTimeout(() => void this.flush(), DEBOUNCE_MS)
@@ -130,21 +203,22 @@ export class Workspace {
     const dirs = [...this.pendingDirs]
     const files = [...this.pendingFiles]
     const reindex = this.pendingIndex
+    const git = this.pendingGit
     this.pendingDirs.clear()
     this.pendingFiles.clear()
     this.pendingIndex = false
+    this.pendingGit = false
     if (dirs.length) this.emit({ type: 'changed', root, dirs })
     if (files.length) this.emit({ type: 'files-changed', root, paths: files })
     if (reindex) await this.publishIndex()
-    await this.refreshGit()
+    if (git) await this.refreshGit()
   }
 
   private async publishIndex(): Promise<void> {
     const root = this.root
-    if (!root) return
-    const files = this.isRepo
-      ? await gitListFiles(root)
-      : await walkFiles(root, await loadIgnore(root))
+    const tree = this.ignoreTree
+    if (!root || !tree) return
+    const files = this.isRepo ? await gitListFiles(root) : await walkFiles(root, tree)
     if (this.root === root) {
       this.files = files
       this.emit({ type: 'index', root, files })
@@ -152,21 +226,11 @@ export class Workspace {
   }
 }
 
-async function loadIgnore(root: string): Promise<Ignore> {
-  const matcher = ignore()
-  try {
-    matcher.add(await fs.readFile(path.join(root, '.gitignore'), 'utf8'))
-  } catch {
-    // No .gitignore. Only node_modules and .git are skipped.
-  }
-  return matcher
-}
-
 async function isGitRepo(root: string): Promise<boolean> {
   try {
     const { stdout } = await execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd: root })
     // git resolves symlinks (macOS reports /var as /private/var), so compare real paths.
-    const [top, real] = await Promise.all([fs.realpath(stdout.trim()), fs.realpath(root)])
+    const [top, real] = await Promise.all([fsp.realpath(stdout.trim()), fsp.realpath(root)])
     return top === real
   } catch {
     return false
@@ -182,23 +246,23 @@ async function gitListFiles(root: string): Promise<string[]> {
   return stdout.split('\0').filter(Boolean).slice(0, MAX_INDEX)
 }
 
-async function walkFiles(root: string, matcher: Ignore): Promise<string[]> {
+/** Breadth-first walk for folders that are not git repos, honoring nested .gitignore files. */
+async function walkFiles(root: string, tree: IgnoreTree): Promise<string[]> {
   const files: string[] = []
   const queue = ['']
   while (queue.length && files.length < MAX_INDEX) {
     const rel = queue.shift()!
-    let dirents: import('fs').Dirent[]
+    let dirents: fs.Dirent[]
     try {
-      dirents = await fs.readdir(path.join(root, rel), { withFileTypes: true })
+      dirents = await fsp.readdir(path.join(root, rel), { withFileTypes: true })
     } catch {
       continue
     }
     for (const dirent of dirents) {
       const childRel = rel ? `${rel}/${dirent.name}` : dirent.name
-      if (dirent.name === '.git' || dirent.name === 'node_modules') continue
       if (dirent.isDirectory()) {
-        if (!matcher.ignores(childRel + '/') && !matcher.ignores(childRel)) queue.push(childRel)
-      } else if (dirent.isFile() && !matcher.ignores(childRel)) {
+        if (!tree.ignores(childRel, true)) queue.push(childRel)
+      } else if (dirent.isFile() && !tree.ignores(childRel, false)) {
         files.push(childRel)
       }
     }
@@ -214,15 +278,24 @@ function statusFromXY(xy: string): GitFileStatus {
   return 'modified'
 }
 
-// `git status --porcelain=v2 --branch -z --ignored` in one call gives the
-// branch, ahead/behind, every changed path, untracked paths, and ignored
-// paths (whole directories collapsed to `dir/`).
+// `git status --porcelain=v2 --branch -z --ignored=matching` in one call gives
+// the branch, ahead/behind, every changed path, untracked paths, and ignored
+// paths. `matching` is an order of magnitude cheaper than the traditional
+// `--ignored` on big repos and lists the same paths our tree can use.
 async function gitStatus(root: string): Promise<GitState> {
   let stdout: string
   try {
     ;({ stdout } = await execFileAsync(
       'git',
-      ['status', '--porcelain=v2', '--branch', '-z', '--ignored', '--untracked-files=normal'],
+      [
+        '--no-optional-locks',
+        'status',
+        '--porcelain=v2',
+        '--branch',
+        '-z',
+        '--ignored=matching',
+        '--untracked-files=normal'
+      ],
       { cwd: root, maxBuffer: 64 * 1024 * 1024 }
     ))
   } catch {
@@ -264,7 +337,6 @@ async function gitStatus(root: string): Promise<GitState> {
     }
   }
   if (state.branch === '(detached)') state.branch = oid ? oid.slice(0, 7) : 'detached'
-  if (state.branch === '(initial)') state.branch = state.branch ?? null
   return state
 }
 

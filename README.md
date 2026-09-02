@@ -85,6 +85,7 @@ Requires Node 20.19 or newer. Developed and tested on macOS.
 npm run typecheck      # tsc for main/preload and renderer
 npm run lint           # eslint
 npm run smoke          # launch the built app with Playwright and drive it
+npm run perf boot      # timings and memory for three warm launches
 ```
 
 The smoke test opens a temp copy of `scripts/fixture` (made into a git repo)

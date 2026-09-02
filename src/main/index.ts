@@ -5,6 +5,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { installMenu } from './menu'
 import * as store from './fs'
+import { log } from './log'
 import { Workspace } from './workspace'
 import { showContextMenu } from './contextMenu'
 import { cancelSearch, replaceInFiles, runSearch, type ReplaceRequest } from './search'
@@ -193,7 +194,7 @@ function registerIpc(): void {
     const root = store.setRoot(dir)
     const entries = await store.readDir(root)
     // The index, watcher and git status follow as workspace events.
-    workspace.open(root).catch((error) => console.error('workspace', error))
+    workspace.open(root).catch((error) => log('workspace', error))
     return { root, entries }
   })
 

@@ -87,7 +87,26 @@ then writes `build/icon.png` (1024), `build/icon.icns` via `iconutil`,
 because of `sips` and `iconutil`. In development the Dock icon is set from
 `resources/icon.png` in `src/main/index.ts`; packaged builds use the icns/ico.
 
+## Measuring performance
+
+`npm run perf boot` launches the built app three times and prints time to
+React mount, tree, and first highlighted file plus memory. `npm run perf
+folder <dir>` opens a folder and times the tree, index readiness, a command
+bar query, and a folder-wide search. `npm run perf profile` CPU-profiles a
+renderer reload and lists the hottest functions. Compare runs on the same
+machine; numbers move 5 to 10 percent between runs.
+
 ## Gotchas already hit
+
+- Apps launched from the Dock inherit macOS's default limit of 256 open file
+  descriptors (`launchctl limit maxfiles`). chokidar opened one `fs.watch`
+  per directory, so any project with a few hundred folders hit EMFILE, and
+  the error handler's `console.error` then crashed main with EPIPE because a
+  Dock-launched app has no stdout. Hence one recursive `fs.watch` and
+  `src/main/log.ts`, which swallows stream errors.
+- Global git options (`--no-optional-locks`) go before the subcommand.
+  `git status --no-optional-locks` is an unknown option and fails silently
+  into `repo: false`.
 
 - Monaco renders spaces in `.view-line` as non-breaking spaces, so text
   matching against editor DOM must use `\u00a0` or avoid spaces. The smoke
