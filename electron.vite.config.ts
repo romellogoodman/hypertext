@@ -15,6 +15,9 @@ export default defineConfig({
         '@shared': resolve('src/shared')
       }
     },
-    plugins: [react()]
+    // The React Compiler memoizes components and callbacks automatically, so
+    // App's state changes no longer re-render the whole tree. The lint rules
+    // in eslint.config.mjs are the compiler's own, so lint-clean code compiles.
+    plugins: [react({ babel: { plugins: ['babel-plugin-react-compiler'] } })]
   }
 })

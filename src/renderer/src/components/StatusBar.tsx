@@ -1,7 +1,7 @@
 import { GitBranch } from 'react-feather'
 import type { ThemeInfo } from '../lib/monaco'
 import { relativeTo } from '../lib/paths'
-import type { GitDecorations } from '../lib/git'
+import { useGit } from '../lib/workspaceStore'
 
 interface Props {
   root: string | null
@@ -9,7 +9,6 @@ interface Props {
   isDirty: boolean
   language: string | null
   notice: string | null
-  git: GitDecorations
   themeId: string
   themes: ThemeInfo[]
   onThemeChange: (id: string) => void
@@ -21,11 +20,11 @@ export function StatusBar({
   isDirty,
   language,
   notice,
-  git,
   themeId,
   themes,
   onThemeChange
 }: Props): React.JSX.Element {
+  const git = useGit()
   const dark = themes.filter((theme) => theme.type === 'dark')
   const light = themes.filter((theme) => theme.type === 'light')
   return (

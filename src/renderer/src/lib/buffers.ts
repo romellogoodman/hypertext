@@ -10,8 +10,8 @@ type Listener = () => void
 
 export class BufferStore {
   private savedVersions = new Map<string, number>()
-  /** Text as last loaded from or written to disk, to recognize our own saves. */
-  private savedText = new Map<string, string>()
+  /** Hash of the text as last loaded from or written to disk, to recognize our own saves. */
+  private savedHash = new Map<string, number>()
   /** Paths whose file changed (or vanished) on disk while the buffer was dirty. */
   private conflicts = new Set<string>()
   private subscriptions = new Map<string, monaco.IDisposable>()
@@ -27,7 +27,7 @@ export class BufferStore {
     if (existing) return existing
     const model = monaco.editor.createModel(content, undefined, monaco.Uri.file(path))
     this.savedVersions.set(path, model.getAlternativeVersionId())
-    this.savedText.set(path, content)
+    this.savedHash.set(path, hashText(content))
     this.subscriptions.set(
       path,
       model.onDidChangeContent(() => this.emit())
@@ -44,37 +44,33 @@ export class BufferStore {
     return [...this.savedVersions.keys()].filter((path) => this.isDirty(path))
   }
 
-  markSaved(path: string): void {
+  /** Record a save. Pass the text that was written to avoid rebuilding it. */
+  markSaved(path: string, text?: string): void {
     const model = this.get(path)
     if (model) {
       this.savedVersions.set(path, model.getAlternativeVersionId())
-      this.savedText.set(path, model.getValue())
+      this.savedHash.set(path, hashText(text ?? model.getValue()))
     }
     this.conflicts.delete(path)
     this.emit()
   }
 
-  /** What the file held the last time we read or wrote it. */
-  savedTextOf(path: string): string | undefined {
-    return this.savedText.get(path)
+  /** True when `content` is what we last read or wrote for `path` (our own save). */
+  matchesSaved(path: string, content: string): boolean {
+    return this.savedHash.get(path) === hashText(content)
   }
 
   /**
-   * Replace the buffer with `content` from disk as a single undoable edit, so
-   * cursor, scroll and history survive. Leaves the buffer clean.
+   * Replace the buffer with `content` from disk as one undoable edit covering
+   * only the changed span, so cursor, scroll, history, and the tokens of
+   * untouched lines survive. Leaves the buffer clean.
    */
   replaceFromDisk(path: string, content: string): void {
     const model = this.get(path)
     if (!model) return
-    if (model.getValue() !== content) {
-      model.pushEditOperations(
-        [],
-        [{ range: model.getFullModelRange(), text: content }],
-        () => null
-      )
-    }
+    applyMinimalEdit(model, model.getValue(), content)
     this.savedVersions.set(path, model.getAlternativeVersionId())
-    this.savedText.set(path, content)
+    this.savedHash.set(path, hashText(content))
     this.conflicts.delete(path)
     this.emit()
   }
@@ -93,7 +89,7 @@ export class BufferStore {
     this.subscriptions.get(path)?.dispose()
     this.subscriptions.delete(path)
     this.savedVersions.delete(path)
-    this.savedText.delete(path)
+    this.savedHash.delete(path)
     this.conflicts.delete(path)
     this.get(path)?.dispose()
     this.emit()
@@ -104,7 +100,7 @@ export class BufferStore {
     for (const path of this.savedVersions.keys()) this.get(path)?.dispose()
     this.subscriptions.clear()
     this.savedVersions.clear()
-    this.savedText.clear()
+    this.savedHash.clear()
     this.conflicts.clear()
     this.emit()
   }
@@ -126,4 +122,47 @@ export class BufferStore {
   private emit(): void {
     for (const listener of this.listeners) listener()
   }
+}
+
+/** FNV-1a over UTF-16 code units. Cheap enough to run once per load or save. */
+export function hashText(text: string): number {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return hash >>> 0
+}
+
+/**
+ * Push one edit that turns `oldText` into `newText`, spanning only the
+ * region between the common prefix and suffix. A full-range replacement
+ * would make Monaco serialize both texts into the undo stack and re-tokenize
+ * every line; this keeps the untouched lines' tokens, folds, and brackets.
+ */
+export function applyMinimalEdit(
+  model: monaco.editor.ITextModel,
+  oldText: string,
+  newText: string
+): void {
+  if (oldText === newText) return
+  let prefix = 0
+  const max = Math.min(oldText.length, newText.length)
+  while (prefix < max && oldText.charCodeAt(prefix) === newText.charCodeAt(prefix)) prefix++
+  let suffix = 0
+  while (
+    suffix < max - prefix &&
+    oldText.charCodeAt(oldText.length - 1 - suffix) ===
+      newText.charCodeAt(newText.length - 1 - suffix)
+  ) {
+    suffix++
+  }
+  const start = model.getPositionAt(prefix)
+  const end = model.getPositionAt(oldText.length - suffix)
+  const range = new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column)
+  model.pushEditOperations(
+    [],
+    [{ range, text: newText.slice(prefix, newText.length - suffix) }],
+    () => null
+  )
 }

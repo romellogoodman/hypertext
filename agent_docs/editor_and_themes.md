@@ -80,6 +80,14 @@ Changing the theme does two things (see the theme effect in `App.tsx`):
 
 The defaults in `assets/app.css` only cover the moment before Monaco loads.
 
+## Large files
+
+Main refuses files over 20 MB. Above 5 MB (Monaco's own cutoff for bracket
+pair colorization) `EditorPane.tsx` turns off occurrence highlighting,
+folding, minimap characters, and word-based suggestions, because each of
+those scans the whole document on the main thread. Monaco itself stops
+tokenizing above 300k lines (`largeFileOptimizations`).
+
 ## Build output
 
 Shiki's full bundle references every grammar through dynamic imports, so a

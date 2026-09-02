@@ -113,8 +113,13 @@ it over the workspace index with a 16-way read pool, skipping files over 1 MB
 and binaries, applying include/exclude globs through picomatch (a bare name
 matches at any depth and everything beneath it), and streams `search-results`
 batches followed by `search-done`; a new search cancels the previous one.
-`SearchView.tsx` owns the query, options, and results, debounces 250 ms, and
-stays mounted while hidden so state survives switching views. Clicking a match
+Each match carries a bounded window of its line (`text` plus `textStart`),
+never the whole line: in a non-git folder a "line" can be a megabyte of
+minified bundle, and 5,000 of those cost 700 MB of renderer memory.
+`SearchView.tsx` owns the query, options, and results, debounces 250 ms,
+renders each file through a `FileResult` component so streamed batches do not
+re-render earlier rows, and stays mounted while hidden so state survives
+switching views. Clicking a match
 sets `pendingRevealRef` and opens the file; an effect selects the range once
 the editor shows it. Replace All confirms, applies the same regex to open
 buffers as an undoable edit and saves them, then asks main to rewrite the
@@ -158,6 +163,22 @@ with a handful of `useState` hooks rather than a store.
   longer read.
 - Dirty tracking compares the model's `getAlternativeVersionId()` against the
   id recorded at load or save. React reads it via `useSyncExternalStore`.
+  Our own saves are recognized by an FNV-1a hash of the saved text
+  (`BufferStore.matchesSaved`), not a retained copy. Reloads from disk and
+  Replace All go through `applyMinimalEdit`, one edit spanning only the
+  changed region, so untouched lines keep their tokens and the undo entry
+  stays small.
+- Git status and per-directory change counters live in
+  `lib/workspaceStore.ts`, not in context. Tree nodes subscribe with
+  `useGitStatus` and `useDirVersion`, which return primitives, so a git
+  refresh re-renders only the nodes whose status changed. File nodes receive
+  `active` and `isDirty` booleans rather than the active path and the dirty
+  set, so a tab switch re-renders two nodes.
+- The React Compiler (`babel-plugin-react-compiler` in
+  `electron.vite.config.ts`) memoizes components and callbacks. The
+  `react-hooks` lint rules are the compiler's own, which is why "cannot access
+  refs during render" and "setState in effect" are errors: code that fails
+  them would be skipped by the compiler.
 - The file tree (`components/FileTree.tsx`) loads directory contents lazily on
   expand and holds them in component state. `WorkspaceContext` carries a
   per-directory version map; when the watcher reports a directory, its

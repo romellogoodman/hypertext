@@ -4,6 +4,7 @@ import { ChevronRight, File } from 'react-feather'
 import { badgeFor } from '../lib/fileBadges'
 import { GIT_LETTER } from '../lib/git'
 import { toRelative, useWorkspace } from '../lib/workspaceContext'
+import { useDirVersion, useGitStatus } from '../lib/workspaceStore'
 
 interface TreeProps {
   entries: DirEntry[]
@@ -34,7 +35,14 @@ export function FileTree({
         entry.isDirectory ? (
           <DirectoryNode key={entry.path} entry={entry} depth={depth} {...rest} />
         ) : (
-          <FileNode key={entry.path} entry={entry} depth={depth} {...rest} />
+          <FileNode
+            key={entry.path}
+            entry={entry}
+            depth={depth}
+            active={entry.path === rest.activePath}
+            isDirty={rest.dirty.has(entry.path)}
+            onOpenFile={rest.onOpenFile}
+          />
         )
       )}
     </ul>
@@ -46,6 +54,15 @@ interface NodeProps extends Omit<TreeProps, 'entries' | 'depth' | 'parentPath'> 
   depth: number
 }
 
+/** Files get booleans, so a tab switch re-renders two nodes, not the tree. */
+interface FileNodeProps {
+  entry: DirEntry
+  depth: number
+  active: boolean
+  isDirty: boolean
+  onOpenFile: (path: string) => void
+}
+
 function contextMenu(entry: DirEntry) {
   return (event: React.MouseEvent): void => {
     event.preventDefault()
@@ -55,12 +72,12 @@ function contextMenu(entry: DirEntry) {
 }
 
 function DirectoryNode({ entry, depth, ...rest }: NodeProps): React.JSX.Element {
-  const { root, git, dirVersions, edit } = useWorkspace()
+  const { root, edit } = useWorkspace()
   const [expanded, setExpanded] = useState(false)
   const [children, setChildren] = useState<DirEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const loadedRef = useRef(false)
-  const version = dirVersions.get(entry.path) ?? 0
+  const version = useDirVersion(entry.path)
   const addingHere = edit !== null && edit.kind !== 'rename' && edit.parent === entry.path
   const renaming = edit !== null && edit.kind === 'rename' && edit.path === entry.path
 
@@ -111,7 +128,7 @@ function DirectoryNode({ entry, depth, ...rest }: NodeProps): React.JSX.Element 
     }
   }, [addingHere, expanded, entry.path])
 
-  const status = git.dirStatus(toRelative(root, entry.path))
+  const status = useGitStatus(toRelative(root, entry.path), true)
   if (renaming) return <TreeEditRow depth={depth} initialValue={entry.name} isDirectory />
   return (
     <li role="treeitem" aria-expanded={expanded}>
@@ -145,12 +162,10 @@ function DirectoryNode({ entry, depth, ...rest }: NodeProps): React.JSX.Element 
   )
 }
 
-function FileNode({ entry, depth, activePath, dirty, onOpenFile }: NodeProps): React.JSX.Element {
-  const { root, git, edit } = useWorkspace()
-  const active = entry.path === activePath
-  const isDirty = dirty.has(entry.path)
+function FileNode({ entry, depth, active, isDirty, onOpenFile }: FileNodeProps): React.JSX.Element {
+  const { root, edit } = useWorkspace()
   const badge = badgeFor(entry.name)
-  const status = git.fileStatus(toRelative(root, entry.path))
+  const status = useGitStatus(toRelative(root, entry.path), false)
   const letter = status ? GIT_LETTER[status] : ''
   if (edit?.kind === 'rename' && edit.path === entry.path) {
     return <TreeEditRow depth={depth} initialValue={entry.name} isDirectory={false} />

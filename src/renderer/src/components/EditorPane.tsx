@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import * as monaco from 'monaco-editor'
 
+const LARGE_FILE_CHARS = 5_000_000
+
 interface Props {
   model: monaco.editor.ITextModel | null
   /** Called once with the editor instance. Must be a stable function. */
@@ -54,6 +56,24 @@ export function EditorPane({ model, onReady }: Props): React.JSX.Element {
       viewStates.current.set(previous.uri.toString(), editor.saveViewState())
     }
     editor.setModel(model)
+    // Above Monaco's own 5 MB bracket-pair cutoff, drop the features that
+    // scan the whole document on the main thread per cursor move or edit.
+    const large = model !== null && model.getValueLength() > LARGE_FILE_CHARS
+    editor.updateOptions(
+      large
+        ? {
+            occurrencesHighlight: 'off',
+            folding: false,
+            minimap: { enabled: true, renderCharacters: false },
+            wordBasedSuggestions: 'off'
+          }
+        : {
+            occurrencesHighlight: 'singleFile',
+            folding: true,
+            minimap: { enabled: true, renderCharacters: true },
+            wordBasedSuggestions: 'currentDocument'
+          }
+    )
     if (model) {
       const saved = viewStates.current.get(model.uri.toString())
       if (saved) editor.restoreViewState(saved)

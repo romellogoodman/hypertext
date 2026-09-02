@@ -1,17 +1,14 @@
 import { createContext, useContext } from 'react'
-import { GitDecorations, NO_GIT } from './git'
 
 // What the file tree needs from App without threading props through every
-// level: the root (for relative paths), git decorations, and a per-directory
-// version counter that the watcher bumps when a listing changes.
+// level: the root (for relative paths) and the inline-edit state. Git status
+// and directory versions change often and live in lib/workspaceStore.ts.
 /** An inline input showing in the tree: a new entry under `parent`, or a rename. */
 export type TreeEdit =
   { kind: 'new-file' | 'new-folder'; parent: string } | { kind: 'rename'; path: string }
 
 export interface WorkspaceContextValue {
   root: string | null
-  git: GitDecorations
-  dirVersions: ReadonlyMap<string, number>
   edit: TreeEdit | null
   editError: string | null
   onEditSubmit: (name: string) => void
@@ -20,8 +17,6 @@ export interface WorkspaceContextValue {
 
 export const WorkspaceContext = createContext<WorkspaceContextValue>({
   root: null,
-  git: NO_GIT,
-  dirVersions: new Map(),
   edit: null,
   editError: null,
   onEditSubmit: () => {},

@@ -11,11 +11,13 @@ import {
   type EditorRuntime
 } from './lib/monaco'
 import { applyChromeTheme } from './lib/chrome'
-import { BufferStore } from './lib/buffers'
+import fuzzysort from 'fuzzysort'
+import { BufferStore, applyMinimalEdit } from './lib/buffers'
 import { loadSetting, saveSetting } from './lib/storage'
 import { basename, dirname, isInside } from './lib/paths'
 import { hasPrimaryModifier } from './lib/keys'
-import { GitDecorations, NO_GIT } from './lib/git'
+import { GitDecorations } from './lib/git'
+import { workspaceStore } from './lib/workspaceStore'
 import { WorkspaceContext, toRelative, type TreeEdit } from './lib/workspaceContext'
 import {
   activateInGroup,
@@ -88,8 +90,6 @@ export default function App(): React.JSX.Element {
   const [themeId, setThemeId] = useState(() => loadSetting('theme') ?? DEFAULT_THEME)
   const [sidebarVisible, setSidebarVisible] = useState(() => loadSetting('sidebar') !== 'hidden')
   const [files, setFiles] = useState<string[]>([])
-  const [git, setGit] = useState<GitDecorations>(NO_GIT)
-  const [dirVersions, setDirVersions] = useState<Map<string, number>>(() => new Map())
   const [bar, setBar] = useState<BarSession | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [treeEdit, setTreeEdit] = useState<TreeEdit | null>(null)
@@ -216,12 +216,12 @@ export default function App(): React.JSX.Element {
         rootRef.current = result.root
         restoringRef.current = true
         buffers.disposeAll()
+        fuzzysort.cleanup()
         setLayout(initialLayout())
         setRecent([])
         setClosedTabs([])
         setFiles([])
-        setGit(NO_GIT)
-        setDirVersions(new Map())
+        workspaceStore.reset()
         setNotice(null)
         setRoot(result.root)
         setEntries(result.entries)
@@ -269,13 +269,9 @@ export default function App(): React.JSX.Element {
         if (event.type === 'index') {
           setFiles(event.files)
         } else if (event.type === 'git') {
-          setGit(new GitDecorations(event.state))
+          workspaceStore.setGit(new GitDecorations(event.state))
         } else if (event.type === 'changed') {
-          setDirVersions((previous) => {
-            const next = new Map(previous)
-            for (const dir of event.dirs) next.set(dir, (next.get(dir) ?? 0) + 1)
-            return next
-          })
+          workspaceStore.bumpDirs(event.dirs)
           if (event.dirs.includes(event.root)) {
             window.api.readDir(event.root).then(setEntries, () => {})
           }
@@ -293,7 +289,7 @@ export default function App(): React.JSX.Element {
           if (!buffers.get(path)) continue
           window.api.readFile(path).then(
             (content) => {
-              if (content === buffers.savedTextOf(path)) return
+              if (buffers.matchesSaved(path, content)) return
               if (buffers.isDirty(path)) buffers.markConflict(path)
               else buffers.replaceFromDisk(path, content)
             },
@@ -384,14 +380,10 @@ export default function App(): React.JSX.Element {
         const text = model.getValue()
         const updated = text.replace(regex, literal)
         if (updated === text) continue
-        model.pushEditOperations(
-          [],
-          [{ range: model.getFullModelRange(), text: updated }],
-          () => null
-        )
+        applyMinimalEdit(model, text, updated)
         try {
           await window.api.writeFile(path, updated)
-          buffers.markSaved(path)
+          buffers.markSaved(path, updated)
           changed++
         } catch (error) {
           setNotice(`Save failed: ${errorMessage(error)}`)
@@ -603,8 +595,9 @@ export default function App(): React.JSX.Element {
       }
     }
     try {
-      await window.api.writeFile(activePath, model.getValue())
-      buffers.markSaved(activePath)
+      const text = model.getValue()
+      await window.api.writeFile(activePath, text)
+      buffers.markSaved(activePath, text)
       setNotice(`Saved ${basename(activePath)}`)
       window.setTimeout(
         () => setNotice((current) => (current?.startsWith('Saved ') ? null : current)),
@@ -903,14 +896,12 @@ export default function App(): React.JSX.Element {
   const workspace = useMemo(
     () => ({
       root,
-      git,
-      dirVersions,
       edit: treeEdit,
       editError: treeEditError,
       onEditSubmit: (name: string) => void submitTreeEdit(name),
       onEditCancel: cancelTreeEdit
     }),
-    [root, git, dirVersions, treeEdit, treeEditError, submitTreeEdit, cancelTreeEdit]
+    [root, treeEdit, treeEditError, submitTreeEdit, cancelTreeEdit]
   )
   const recentRelative = useMemo(() => recent.map((path) => toRelative(root, path)), [recent, root])
   const appClass = ['app', isMac && 'is-mac', !sidebarVisible && 'sidebar-hidden']
@@ -1023,7 +1014,6 @@ export default function App(): React.JSX.Element {
               ? 'Changed on disk. Save to choose overwrite or reload.'
               : null)
           }
-          git={git}
           themeId={themeId}
           themes={THEMES}
           onThemeChange={setThemeId}

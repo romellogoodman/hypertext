@@ -16,9 +16,14 @@ export interface SearchMatch {
   /** 1-based column of the match start. */
   column: number
   length: number
-  /** The whole line, for the preview. */
+  /** A window of the line around the match, for the preview. */
   text: string
+  /** 0-based offset of `text` within the full line. */
+  textStart: number
 }
+
+const PREVIEW_BEFORE = 80
+const PREVIEW_AFTER = 120
 
 export interface SearchFileResult {
   /** Relative to the root, forward slashes. */
@@ -67,7 +72,16 @@ export function findMatches(text: string, regex: RegExp, limit: number): SearchM
     regex.lastIndex = 0
     let hit: RegExpExecArray | null
     while ((hit = regex.exec(line)) !== null) {
-      matches.push({ line: i + 1, column: hit.index + 1, length: hit[0].length, text: line })
+      // Never ship whole lines: a minified bundle is one multi-megabyte line.
+      const textStart = Math.max(0, hit.index - PREVIEW_BEFORE)
+      const textEnd = Math.min(line.length, hit.index + hit[0].length + PREVIEW_AFTER)
+      matches.push({
+        line: i + 1,
+        column: hit.index + 1,
+        length: hit[0].length,
+        text: line.slice(textStart, textEnd),
+        textStart
+      })
       if (hit[0].length === 0) regex.lastIndex++
       if (matches.length >= limit) break
     }
