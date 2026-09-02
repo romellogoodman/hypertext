@@ -138,8 +138,9 @@ closed files.
 
 ## Security boundary
 
-`src/main/fs.ts` keeps a single `root` and rejects any path outside it. The
-root is set only by the `open-folder` handler. Every read or write the
+`src/main/fs.ts` keeps a single `root` and rejects any path outside it,
+except paths the user picked in a native dialog (`allowPath`). The root is
+set only by the `open-folder` handler. Every read or write the
 renderer can request goes through `assertInsideRoot` there (including
 `replace-in-files`, which checks each path before `src/main/search.ts`
 rewrites it). The workspace and search modules read on their own, but only
@@ -172,6 +173,12 @@ with a handful of `useState` hooks rather than a store.
   screen. The layout is saved per folder (`hypertext.layout:<root>` in
   localStorage, relative paths) and restored on open, dropping files that no
   longer read.
+- Untitled buffers (`Cmd+N`) are keyed `untitled:Untitled-N` and get a
+  `monaco.Uri.parse` URI instead of a file URI (`uriFor` in `buffers.ts`).
+  They are left out of the persisted layout. Save As (`save-as` in main)
+  shows the native dialog, writes, and records the chosen path with
+  `allowPath` so it stays readable and writable even outside the root; the
+  renderer then moves the tab to the new path.
 - Dirty tracking compares the model's `getAlternativeVersionId()` against the
   id recorded at load or save. React reads it via `useSyncExternalStore`.
   Our own saves are recognized by an FNV-1a hash of the saved text

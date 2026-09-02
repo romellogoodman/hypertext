@@ -48,6 +48,8 @@ search across files, and git status. No extensions.
 | Action                   | How                                                        |
 | ------------------------ | ---------------------------------------------------------- |
 | Open a folder            | `⌘O` or `hypertext <dir>`                                  |
+| New file                 | `⌘N`. It stays in memory until `⌘S` asks where to save it  |
+| Save, Save As            | `⌘S`, `⇧⌘S`                                                |
 | Open a file              | Click it in the sidebar, or `⌘P` and type part of its name |
 | Go to line               | `⌘P`, then `:` and the number                              |
 | Run a command            | `⇧⌘P`, or `⌘P` and `>`                                     |
@@ -59,7 +61,6 @@ search across files, and git status. No extensions.
 | Move between panes       | `⌥⌘←` `⌥⌘→` `⌥⌘↑` `⌥⌘↓`                                    |
 | Close a tab              | `⌘W`, the ×, or middle-click. `⇧⌘T` reopens it             |
 | Toggle sidebar           | `⌘B`                                                       |
-| Save                     | `⌘S`                                                       |
 | Switch theme             | The picker at the bottom right                             |
 | Refresh tree             | Automatic. `⌘⇧R` forces it                                 |
 

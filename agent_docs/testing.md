@@ -1,0 +1,119 @@
+# Testing the app by driving it
+
+hypertext has no unit tests on purpose. What matters is whether the real
+window does the right thing, so every feature is verified by launching the
+built app under Playwright and operating it the way a person would: menus,
+keyboard, clicks, drags, files written to disk while it runs. This file is
+the manual for doing that. `scripts/smoke.mjs` is the reference
+implementation; read it alongside.
+
+## The loop
+
+```bash
+npm run build            # the smoke drives out/, not src/
+npm run smoke            # temp copy of scripts/fixture, 28 steps, screenshots in out/smoke
+npm run perf boot        # timings and memory, three warm launches
+```
+
+Every change to the renderer, the IPC surface, or main's workspace code gets
+a smoke run before it is committed. When a step fails, look at the
+screenshot the previous step wrote, then reproduce the one interaction in a
+throwaway probe (below) before touching the app: three of the first ten
+failures in this project were wrong assertions, not bugs.
+
+## Launching
+
+Playwright's Electron support launches the app straight from the build:
+
+```js
+import { _electron as electron } from 'playwright-core'
+const app = await electron.launch({
+  executablePath: require('electron'),
+  args: [projectRoot, folder], // main reads the folder from argv
+  env: { ...process.env, HYPERTEXT_USER_DATA: tmpDir, HYPERTEXT_AUTO_CONFIRM: '1' }
+})
+const page = await app.firstWindow()
+```
+
+- `HYPERTEXT_USER_DATA` points localStorage at a scratch directory so a run
+  never sees or changes the real last folder, theme, or layouts.
+- `HYPERTEXT_AUTO_CONFIRM=1` makes every native confirmation dialog answer
+  yes (delete, replace all). `HYPERTEXT_SAVE_AS_PATH` answers the Save As
+  dialog with that path. Playwright cannot drive native dialogs at all, so
+  these hooks exist only for automation and are read only in main.
+- On CI (`CI` set) the smoke adds `--no-sandbox`; GitHub's Ubuntu images
+  block Chromium's sandbox, and the app runs under `xvfb-run`.
+- The packaged `.app` can be driven the same way by pointing
+  `executablePath` at `dist/mac-arm64/hypertext.app/Contents/MacOS/hypertext`
+  and passing only the folder in `args`. Do that after packaging changes;
+  the asar layout differs from `out/`.
+
+## Operating the app
+
+- **Commands** are menu items whose ids are the command ids in
+  `src/shared/commands.ts`. Click one from the main process:
+  `app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('save').click())`.
+  This is more reliable than synthesizing keyboard shortcuts, which the OS
+  menu may or may not intercept.
+- **Context menu choices** cannot be clicked either (native). Send the
+  message main would have sent: `webContents.send('context-action', { action: 'new-file', path })`
+  from `app.evaluate(({ BrowserWindow }, payload) => ...)`.
+- **OS hand-offs** (Dock drop, Open With) are simulated with
+  `app.evaluate(({ app }) => app.emit('open-file', { preventDefault() {} }, path))`.
+- **Tree rows** are located by their label:
+  `page.locator('.node', { has: page.locator('.name', { hasText: /^index\.ts$/ }) })`.
+  `locator.click()` waits for the row to exist, which is how the smoke waits
+  for the watcher to surface a new file.
+- **Typing into Monaco**: click `.monaco-editor .view-lines` first, then
+  `page.keyboard`. Undo is `Meta+z` on macOS and `Control+z` elsewhere.
+- **Drag and drop** works with `page.dragAndDrop(source, target, { targetPosition })`
+  for tabs; the drop overlay only exists while a drag is in flight, so target
+  the always-present `.editor-group .editor` beneath it. Sashes are dragged
+  with `page.mouse.move/down/move/up`.
+- **Files changing outside the app**: just write them with `fs` from the
+  test; the watcher is real.
+- **Git**: `copyFixture()` turns the temp folder into a repo with one commit
+  so the branch and untracked tints have something to show.
+
+## Reading state back
+
+- Prefer DOM the app renders for people: `.tab.active .tab-name`,
+  `.statusbar .branch`, `.search-status`, `.tab.conflict`, `.node.git-untracked`.
+- Monaco specifics: the cursor line is
+  `.line-numbers.active-line-number`; a selection exists when
+  `.monaco-editor .selected-text` does; tokenization has happened when
+  `.view-line span[class*="mtk"]` shows several distinct classes.
+- Monaco renders spaces as non-breaking spaces (` `). Either match a
+  single word or normalize before comparing.
+- `page.on('pageerror')` and `console` errors are collected for the whole
+  run and asserted empty at the end. A renderer crash shows up there first.
+- Playwright locators are strict: a selector that matches two elements
+  throws. Scope with `:not([hidden])` or a more specific class.
+
+## Throwaway probes
+
+For anything the smoke does not cover, write a ten-line `.mjs` in `out/`
+(gitignored, and where `playwright-core` resolves), launch, do the one
+thing, print what you see, close. Examples that paid off: printing
+`allTextContents()` of the tabs after a menu click, dumping the DOM around
+Monaco's current-line overlay, attaching a CDP session
+(`page.context().newCDPSession(page)`) for `Profiler.start/stop`,
+`Performance.getMetrics`, or `HeapProfiler.collectGarbage` before reading
+`performance.memory`. `scripts/perf.mjs` grew out of those probes.
+
+## Measuring
+
+`npm run perf boot` reports time to React mount, tree, and first highlighted
+file, plus heap and per-process RSS, over three warm launches. `npm run perf
+folder <dir>` opens a real folder and times the tree, index readiness (it
+polls Cmd+P until results appear), a five-keystroke query, and a folder-wide
+search. `npm run perf profile` CPU-profiles a renderer reload and prints the
+hottest functions by self time, grouped by chunk. Run before and after a
+change on the same machine; numbers wander 5 to 10 percent between runs, so
+only trust differences bigger than that.
+
+For main-process behavior that Playwright cannot see (descriptor limits,
+stdout closed), run the built app directly:
+`(ulimit -n 256; npx electron out/main/index.js <dir> 2>&1 | head -c 1 >/dev/null) &`
+then check with `pgrep` that it is still alive. That is how the Dock crash
+was reproduced.

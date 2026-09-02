@@ -16,6 +16,7 @@ const api: HypertextApi = {
   readDir: (path) => ipcRenderer.invoke('read-dir', path),
   readFile: (path) => ipcRenderer.invoke('read-file', path),
   writeFile: (path, content) => ipcRenderer.invoke('write-file', path, content),
+  saveAs: (defaultPath, content) => ipcRenderer.invoke('save-as', defaultPath, content),
   createFile: (path) => ipcRenderer.invoke('create-file', path),
   createDirectory: (path) => ipcRenderer.invoke('create-directory', path),
   renamePath: (from, to) => ipcRenderer.invoke('rename-path', from, to),

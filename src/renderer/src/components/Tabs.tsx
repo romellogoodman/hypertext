@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, X } from 'react-feather'
-import { basename } from '../lib/paths'
+import { displayName } from '../lib/paths'
 
 export interface TabDrag {
   path: string
@@ -54,7 +54,7 @@ export function Tabs({
   // Two open files with the same name get their parent folder as a hint.
   const nameCounts = new Map<string, number>()
   for (const path of paths) {
-    const name = basename(path)
+    const name = displayName(path)
     nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
   }
 
@@ -100,7 +100,7 @@ export function Tabs({
       }}
     >
       {paths.map((path) => {
-        const name = basename(path)
+        const name = displayName(path)
         const active = path === activePath
         const isDirty = dirty.has(path)
         const conflict = conflicts.has(path)

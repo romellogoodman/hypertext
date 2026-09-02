@@ -38,7 +38,9 @@ Read the relevant doc before working in an area:
   renderer state (buffers, split layout, tree, command bar), window chrome.
 - `agent_docs/editor_and_themes.md`: Monaco, the lazy Shiki bridge, adding
   languages and themes.
-- `agent_docs/building_and_running.md`: commands, smoke test, gotchas hit.
+- `agent_docs/building_and_running.md`: commands, packaging, CI, gotchas hit.
+- `agent_docs/testing.md`: how the app is driven under Playwright, the
+  automation hooks, and how to write a probe for something new.
 
 ## Verifying changes
 

@@ -78,6 +78,11 @@ export interface HypertextApi {
   readDir(path: string): Promise<DirEntry[]>
   readFile(path: string): Promise<string>
   writeFile(path: string, content: string): Promise<void>
+  /**
+   * Native save dialog, then write. Returns the chosen path, or null if
+   * cancelled. A path outside the open folder is allowed and remembered.
+   */
+  saveAs(defaultPath: string, content: string): Promise<string | null>
   createFile(path: string): Promise<void>
   createDirectory(path: string): Promise<void>
   renamePath(from: string, to: string): Promise<void>

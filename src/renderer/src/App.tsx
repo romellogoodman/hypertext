@@ -14,7 +14,7 @@ import { applyChromeTheme } from './lib/chrome'
 import fuzzysort from 'fuzzysort'
 import { BufferStore, applyMinimalEdit } from './lib/buffers'
 import { loadSetting, saveSetting } from './lib/storage'
-import { basename, dirname, isInside } from './lib/paths'
+import { UNTITLED_SCHEME, basename, dirname, displayName, isInside, isUntitled } from './lib/paths'
 import { hasPrimaryModifier } from './lib/keys'
 import { GitDecorations } from './lib/git'
 import { workspaceStore } from './lib/workspaceStore'
@@ -162,7 +162,9 @@ export default function App(): React.JSX.Element {
     const timer = window.setTimeout(() => {
       saveSetting(
         `layout:${root}`,
-        JSON.stringify(serializeLayout(layout, (path) => toRelative(root, path)))
+        JSON.stringify(
+          serializeLayout(withoutPaths(layout, isUntitled), (path) => toRelative(root, path))
+        )
       )
     }, 300)
     return () => window.clearTimeout(timer)
@@ -579,9 +581,63 @@ export default function App(): React.JSX.Element {
     setLayout((current) => setSplitSizes(current, splitId, sizes))
   }, [])
 
+  // Cmd+N: an empty buffer that exists only in memory until Save As names it.
+  // Named "Untitled", then "Untitled 2", "Untitled 3", reusing a number once
+  // that tab closes.
+  const newUntitled = useCallback(() => {
+    const taken = new Set(openPaths.filter(isUntitled).map(displayName))
+    let name = 'Untitled'
+    for (let n = 2; taken.has(name); n++) name = `Untitled ${n}`
+    const path = `${UNTITLED_SCHEME}${name}`
+    buffers.open(path, '')
+    setLayout((current) => openInGroup(current, current.activeGroup, path))
+    setNotice(null)
+  }, [openPaths])
+
+  // Save As for any buffer. The tab moves to the chosen path and, for a file
+  // inside the folder, the watcher will show it in the tree.
+  const saveAs = useCallback(
+    async (path: string) => {
+      const model = buffers.get(path)
+      if (!model) return
+      const content = model.getValue()
+      const suggested = isUntitled(path) ? `${displayName(path)}.txt` : basename(path)
+      const defaultPath = root ? `${root}/${suggested}` : suggested
+      let target: string | null
+      try {
+        target = await window.api.saveAs(defaultPath, content)
+      } catch (error) {
+        setNotice(`Save failed: ${fsErrorMessage(error)}`)
+        return
+      }
+      if (!target) return
+      if (target !== path) {
+        buffers.close(path)
+        buffers.open(target, content)
+        const remap = (candidate: string): string => (candidate === path ? target : candidate)
+        setLayout((current) => remapPaths(current, remap))
+        setClosedTabs((stack) => stack.map(remap))
+      }
+      buffers.markSaved(target, content)
+      setRecent((list) =>
+        [target, ...list.filter((candidate) => candidate !== target)].slice(0, 50)
+      )
+      setNotice(`Saved ${basename(target)}`)
+      window.setTimeout(
+        () => setNotice((current) => (current?.startsWith('Saved ') ? null : current)),
+        1500
+      )
+    },
+    [root]
+  )
+
   const saveActive = useCallback(async () => {
     const model = activePath ? buffers.get(activePath) : null
     if (!activePath || !model) return
+    if (isUntitled(activePath)) {
+      await saveAs(activePath)
+      return
+    }
     if (buffers.hasConflict(activePath)) {
       const choice = window.api.confirmOverwrite(basename(activePath))
       if (choice === 'cancel') return
@@ -606,7 +662,7 @@ export default function App(): React.JSX.Element {
     } catch (error) {
       setNotice(`Save failed: ${errorMessage(error)}`)
     }
-  }, [activePath])
+  }, [activePath, saveAs])
 
   const gotoLine = useCallback(
     (line: number) => {
@@ -747,8 +803,14 @@ export default function App(): React.JSX.Element {
   const runCommand = useCallback(
     (id: CommandId) => {
       switch (id) {
+        case 'new-untitled':
+          newUntitled()
+          break
         case 'open-folder':
           void openFolder()
+          break
+        case 'save-as':
+          if (activePath) void saveAs(activePath)
           break
         case 'save':
           void saveActive()
@@ -792,13 +854,14 @@ export default function App(): React.JSX.Element {
           focusGroup('bottom')
           break
         case 'reveal-in-finder':
-          if (activePath) window.api.revealInFinder(activePath)
+          if (activePath && !isUntitled(activePath)) window.api.revealInFinder(activePath)
           break
         case 'copy-path':
-          if (activePath) void navigator.clipboard.writeText(activePath)
+          if (activePath && !isUntitled(activePath)) void navigator.clipboard.writeText(activePath)
           break
         case 'copy-relative-path':
-          if (activePath) void navigator.clipboard.writeText(toRelative(root, activePath))
+          if (activePath && !isUntitled(activePath))
+            void navigator.clipboard.writeText(toRelative(root, activePath))
           break
         case 'toggle-sidebar':
           setSidebarVisible((visible) => !visible)
@@ -834,6 +897,8 @@ export default function App(): React.JSX.Element {
     [
       openFolder,
       saveActive,
+      saveAs,
+      newUntitled,
       refresh,
       closeTab,
       cycleTab,
@@ -982,6 +1047,7 @@ export default function App(): React.JSX.Element {
                 (root ? (
                   <EmptyState
                     hints={[
+                      { label: 'New File', accelerator: accelerator('new-untitled') },
                       { label: 'Go to File', accelerator: accelerator('quick-open') },
                       { label: 'Command Palette', accelerator: accelerator('command-palette') },
                       { label: 'Toggle Sidebar', accelerator: accelerator('toggle-sidebar') },
@@ -993,7 +1059,10 @@ export default function App(): React.JSX.Element {
                   />
                 ) : (
                   <EmptyState
-                    hints={[{ label: 'Open Folder', accelerator: accelerator('open-folder') }]}
+                    hints={[
+                      { label: 'Open Folder', accelerator: accelerator('open-folder') },
+                      { label: 'New File', accelerator: accelerator('new-untitled') }
+                    ]}
                   >
                     <button type="button" className="cta" onClick={() => void openFolder()}>
                       Open Folder…

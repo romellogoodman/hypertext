@@ -19,3 +19,14 @@ export function isInside(root: string | null, path: string): boolean {
     root !== null && (path === root || path.startsWith(root + '/') || path.startsWith(root + '\\'))
   )
 }
+
+export const UNTITLED_SCHEME = 'untitled:'
+
+export function isUntitled(path: string): boolean {
+  return path.startsWith(UNTITLED_SCHEME)
+}
+
+/** Tab and status labels: the file name, or the untitled buffer's name. */
+export function displayName(path: string): string {
+  return isUntitled(path) ? path.slice(UNTITLED_SCHEME.length) : basename(path)
+}

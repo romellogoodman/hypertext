@@ -71,7 +71,13 @@ const app = await electron.launch({
   executablePath: require('electron'),
   // Chromium's sandbox needs user namespaces, which CI runners often block.
   args: [...(process.env.CI ? ['--no-sandbox'] : []), projectRoot, folder],
-  env: { ...process.env, HYPERTEXT_USER_DATA: userData, HYPERTEXT_AUTO_CONFIRM: '1' },
+  env: {
+    ...process.env,
+    HYPERTEXT_USER_DATA: userData,
+    HYPERTEXT_AUTO_CONFIRM: '1',
+    // Save As cannot show its native dialog under Playwright; this answers it.
+    HYPERTEXT_SAVE_AS_PATH: path.join(folder, 'untitled-saved.txt')
+  },
   timeout: 30_000
 })
 
@@ -233,6 +239,32 @@ try {
     )
     if (fs.existsSync(path.join(folder, 'renamed.md')))
       throw new Error('renamed.md is still on disk')
+  })
+
+  await step('creates an untitled file with New File and saves it with a name', async () => {
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('new-untitled').click()
+    )
+    await page.waitForFunction(
+      () => document.querySelector('.tab.active .tab-name')?.textContent === 'Untitled',
+      null,
+      { timeout: 5_000 }
+    )
+    await page.locator('.editor-group.active .monaco-editor .view-lines').click()
+    await page.keyboard.type('hello untitled')
+    await page.waitForSelector('.tab.active.dirty', { timeout: 5_000 })
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('save').click())
+    await page.waitForFunction(
+      () => document.querySelector('.tab.active .tab-name')?.textContent === 'untitled-saved.txt',
+      null,
+      { timeout: 10_000 }
+    )
+    const onDisk = fs.readFileSync(path.join(folder, 'untitled-saved.txt'), 'utf8')
+    if (onDisk !== 'hello untitled') throw new Error(`saved content is ${JSON.stringify(onDisk)}`)
+    if (await page.locator('.tab.active.dirty').count())
+      throw new Error('tab still dirty after Save As')
+    await clickNode('untitled-saved.txt')
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
   })
 
   await step('marks a file dirty after typing, then saves it', async () => {

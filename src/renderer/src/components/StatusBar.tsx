@@ -1,6 +1,6 @@
 import { GitBranch } from 'react-feather'
 import type { ThemeInfo } from '../lib/monaco'
-import { relativeTo } from '../lib/paths'
+import { displayName, isUntitled, relativeTo } from '../lib/paths'
 import { useGit } from '../lib/workspaceStore'
 
 interface Props {
@@ -39,7 +39,13 @@ export function StatusBar({
       )}
       <span className={`path${notice ? ' notice' : ''}`} title={notice ?? activePath ?? undefined}>
         {notice ??
-          (activePath ? relativeTo(root, activePath) : root ? 'No file open' : 'No folder open')}
+          (activePath
+            ? isUntitled(activePath)
+              ? displayName(activePath)
+              : relativeTo(root, activePath)
+            : root
+              ? 'No file open'
+              : 'No folder open')}
         {!notice && isDirty && <span className="dirty-mark"> ●</span>}
       </span>
       <div className="right">

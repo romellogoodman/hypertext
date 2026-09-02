@@ -43,8 +43,9 @@ writes a file to disk and waits for the tree to show it without a refresh.
 
 The app launched by the script gets `HYPERTEXT_USER_DATA` pointed at a temp
 directory, so it never sees or changes the real `lastFolder`/`theme`
-settings, and `HYPERTEXT_AUTO_CONFIRM=1` so native confirmations (delete,
-replace all) answer yes. Native context menus cannot be clicked by
+settings, `HYPERTEXT_AUTO_CONFIRM=1` so native confirmations (delete,
+replace all) answer yes, and `HYPERTEXT_SAVE_AS_PATH` to answer the Save As
+dialog. See `agent_docs/testing.md` for the full driving manual. Native context menus cannot be clicked by
 Playwright; the script sends the same `context-action` messages main would.
 Its folder argument is read by `pathFromArgv()` in `src/main/index.ts`, which
 skips Electron switches like `--inspect`.

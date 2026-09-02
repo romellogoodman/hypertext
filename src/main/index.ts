@@ -1,6 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { basename, join, resolve } from 'path'
 import { statSync } from 'fs'
+import { writeFile } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { installMenu } from './menu'
@@ -111,6 +112,23 @@ async function confirm(
 }
 
 function registerIpc(): void {
+  ipcMain.handle('save-as', async (event, defaultPath: string, content: string) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    let target: string | undefined
+    if (process.env.HYPERTEXT_AUTO_CONFIRM && process.env.HYPERTEXT_SAVE_AS_PATH) {
+      target = process.env.HYPERTEXT_SAVE_AS_PATH
+    } else {
+      const options: Electron.SaveDialogOptions = { defaultPath, showsTagField: false }
+      const result = win
+        ? await dialog.showSaveDialog(win, options)
+        : await dialog.showSaveDialog(options)
+      if (result.canceled || !result.filePath) return null
+      target = result.filePath
+    }
+    const resolved = store.allowPath(target)
+    await writeFile(resolved, content, 'utf8')
+    return resolved
+  })
   ipcMain.handle('create-file', (_event, file: string) => store.createFile(file))
   ipcMain.handle('create-directory', (_event, dir: string) => store.createDirectory(dir))
   ipcMain.handle('rename-path', (_event, from: string, to: string) => store.renamePath(from, to))

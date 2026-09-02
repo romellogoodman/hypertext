@@ -3,8 +3,10 @@
 // the cheat sheet, and the keycap hints. Accelerators use Electron's syntax.
 
 export type CommandId =
+  | 'new-untitled'
   | 'open-folder'
   | 'save'
+  | 'save-as'
   | 'refresh'
   | 'close-tab'
   | 'reopen-closed-tab'
@@ -38,8 +40,10 @@ export interface Command {
 }
 
 export const COMMANDS: readonly Command[] = [
+  { id: 'new-untitled', label: 'New File', accelerator: 'CmdOrCtrl+N', menu: 'file', group: 1 },
   { id: 'open-folder', label: 'Open Folder…', accelerator: 'CmdOrCtrl+O', menu: 'file', group: 1 },
   { id: 'save', label: 'Save', accelerator: 'CmdOrCtrl+S', menu: 'file', group: 1 },
+  { id: 'save-as', label: 'Save As…', accelerator: 'Shift+CmdOrCtrl+S', menu: 'file', group: 1 },
   {
     id: 'refresh',
     label: 'Refresh Folder',

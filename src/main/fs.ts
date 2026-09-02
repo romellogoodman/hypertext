@@ -7,6 +7,14 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024
 // The renderer may only touch paths inside the folder it opened. `root` is set
 // by the open-folder IPC handler and checked on every filesystem call.
 let root: string | null = null
+/** Files the user picked in a native dialog; editable even outside the root. */
+const chosen = new Set<string>()
+
+export function allowPath(target: string): string {
+  const resolved = path.resolve(target)
+  chosen.add(resolved)
+  return resolved
+}
 
 export function setRoot(dir: string): string {
   root = path.resolve(dir)
@@ -14,8 +22,10 @@ export function setRoot(dir: string): string {
 }
 
 function assertInsideRoot(target: string): string {
+  if (chosen.has(path.resolve(target))) return path.resolve(target)
   if (!root) throw new Error('No folder is open')
   const resolved = path.resolve(target)
+  if (chosen.has(resolved)) return resolved
   if (resolved !== root && !resolved.startsWith(root + path.sep)) {
     throw new Error(`Path is outside the open folder: ${target}`)
   }
