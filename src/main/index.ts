@@ -112,6 +112,10 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
+  // Packaged builds get the icon from build/icon.icns; in development the
+  // Dock would otherwise show Electron's own icon.
+  if (is.dev && process.platform === 'darwin') app.dock?.setIcon(icon)
+
   installMenu()
   registerIpc()
   createWindow()

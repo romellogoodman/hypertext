@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- macOS icon grid: 824x824 rounded square centered on a 1024 canvas. -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#94dbff"/>
+  <!-- Feather "code" glyph (24-unit grid) scaled 24x and centered. -->
+  <g transform="translate(224 224) scale(24)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="16 18 22 12 16 6"/>
+    <polyline points="8 6 2 12 8 18"/>
+  </g>
+</svg>

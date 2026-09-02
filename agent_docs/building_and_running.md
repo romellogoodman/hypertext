@@ -45,6 +45,22 @@ from the script into a throwaway `.mjs` inside the repo (it must sit where
 `playwright-core` resolves, e.g. `out/`). Renderer console output is not
 printed to the terminal by default; set `ELECTRON_ENABLE_LOGGING=1` to see it.
 
+## App icon
+
+`build/icon.svg` is the source: a #94dbff rounded square on the macOS icon
+grid with the Feather "code" chevrons in white. Regenerate every derived file
+with:
+
+```bash
+node scripts/make-icons.mjs
+```
+
+It renders the SVG with Electron (transparent window, device scale factor 2),
+then writes `build/icon.png` (1024), `build/icon.icns` via `iconutil`,
+`build/icon.ico` packed from PNGs, and `resources/icon.png` (512). macOS only
+because of `sips` and `iconutil`. In development the Dock icon is set from
+`resources/icon.png` in `src/main/index.ts`; packaged builds use the icns/ico.
+
 ## Gotchas already hit
 
 - The Content-Security-Policy in `src/renderer/index.html` must allow
