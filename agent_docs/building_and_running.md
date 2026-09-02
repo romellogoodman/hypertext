@@ -45,6 +45,23 @@ from the script into a throwaway `.mjs` inside the repo (it must sit where
 `playwright-core` resolves, e.g. `out/`). Renderer console output is not
 printed to the terminal by default; set `ELECTRON_ENABLE_LOGGING=1` to see it.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs typecheck, lint, build, and the smoke test on
+every push and pull request. It uses an Ubuntu runner with Electron under
+`xvfb-run`; the smoke script adds `--no-sandbox` when `CI` is set because
+GitHub's Ubuntu images block Chromium's sandbox. Smoke screenshots are
+uploaded as a workflow artifact, so a red run still leaves pictures to look
+at. macOS runners were avoided on purpose: on a private repo they bill at ten
+times the Linux rate.
+
+## Releases
+
+`electron-builder.yml` publishes to GitHub Releases for the repo named in
+`package.json`. `npm run build:mac` builds locally; add `--publish always` and
+a `GH_TOKEN` to upload. The app is not signed or notarized, so downloads will
+trip Gatekeeper until an Apple Developer ID is configured.
+
 ## App icon
 
 `build/icon.svg` is the source: a #94dbff rounded square on the macOS icon

@@ -4,6 +4,8 @@
   "description": "A small Electron text editor: folder tree, Monaco, themes",
   "main": "./out/main/index.js",
   "author": "Romello Goodman",
+  "license": "MIT",
+  "repository": "github:romellogoodman/hypertext",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",

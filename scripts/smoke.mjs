@@ -59,7 +59,8 @@ async function clickNode(name) {
 
 const app = await electron.launch({
   executablePath: require('electron'),
-  args: [projectRoot, folder],
+  // Chromium's sandbox needs user namespaces, which CI runners often block.
+  args: [...(process.env.CI ? ['--no-sandbox'] : []), projectRoot, folder],
   env: { ...process.env, HYPERTEXT_USER_DATA: userData },
   timeout: 30_000
 })
