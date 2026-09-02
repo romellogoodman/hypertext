@@ -26,6 +26,9 @@
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
     "@shikijs/monaco": "^4.4.3",
+    "chokidar": "^5.0.0",
+    "fuzzysort": "^4.0.2",
+    "ignore": "^7.0.8",
     "monaco-editor": "^0.56.0",
     "shiki": "^4.4.3"
   },

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { HypertextApi, MenuAction } from '../shared/types'
+import type { HypertextApi, MenuAction, WorkspaceEvent } from '../shared/types'
 
 const api: HypertextApi = {
   getInitialFolder: () => ipcRenderer.invoke('initial-folder'),
@@ -12,6 +12,11 @@ const api: HypertextApi = {
     const listener = (_event: unknown, action: MenuAction): void => callback(action)
     ipcRenderer.on('menu-action', listener)
     return () => ipcRenderer.removeListener('menu-action', listener)
+  },
+  onWorkspaceEvent: (callback) => {
+    const listener = (_event: unknown, event: WorkspaceEvent): void => callback(event)
+    ipcRenderer.on('workspace-event', listener)
+    return () => ipcRenderer.removeListener('workspace-event', listener)
   },
   platform: process.platform
 }

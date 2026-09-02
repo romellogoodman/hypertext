@@ -1,16 +1,22 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as monaco from 'monaco-editor'
 import type { DirEntry } from '@shared/types'
+import { COMMANDS, type CommandId } from '@shared/commands'
 import { loadEditorRuntime, languageDisplayName, type EditorRuntime } from './lib/monaco'
 import { applyChromeTheme } from './lib/chrome'
 import { BufferStore } from './lib/buffers'
 import { loadSetting, saveSetting } from './lib/storage'
 import { basename } from './lib/paths'
-import { TitleBar } from './components/TitleBar'
+import { hasPrimaryModifier } from './lib/keys'
+import { GitDecorations, NO_GIT } from './lib/git'
+import { WorkspaceContext, toRelative } from './lib/workspaceContext'
 import { Sidebar } from './components/Sidebar'
 import { Tabs } from './components/Tabs'
 import { EditorPane } from './components/EditorPane'
 import { StatusBar } from './components/StatusBar'
+import { CommandBar, type PaletteCommand } from './components/CommandBar'
+import { EmptyState } from './components/EmptyState'
+import { ShortcutsSheet } from './components/ShortcutsSheet'
 
 const DEFAULT_THEME = 'github-dark'
 const buffers = new BufferStore()
@@ -19,8 +25,18 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+function accelerator(id: CommandId): string {
+  return COMMANDS.find((command) => command.id === id)?.accelerator ?? ''
+}
+
 const isMac = window.api.platform === 'darwin'
-const modKey = isMac ? '⌘' : 'Ctrl+'
+
+interface BarSession {
+  id: number
+  query: string
+  /** Monaco's editor actions at the moment the bar opened. */
+  editorActions: PaletteCommand[]
+}
 
 export default function App(): React.JSX.Element {
   const [runtime, setRuntime] = useState<EditorRuntime | null>(null)
@@ -30,9 +46,24 @@ export default function App(): React.JSX.Element {
   const [treeKey, setTreeKey] = useState(0)
   const [openPaths, setOpenPaths] = useState<string[]>([])
   const [activePath, setActivePath] = useState<string | null>(null)
+  const [recent, setRecent] = useState<string[]>([])
+  const [closedTabs, setClosedTabs] = useState<string[]>([])
   const [notice, setNotice] = useState<string | null>(null)
   const [themeId, setThemeId] = useState(() => loadSetting('theme') ?? DEFAULT_THEME)
   const [sidebarVisible, setSidebarVisible] = useState(() => loadSetting('sidebar') !== 'hidden')
+  const [files, setFiles] = useState<string[]>([])
+  const [git, setGit] = useState<GitDecorations>(NO_GIT)
+  const [dirVersions, setDirVersions] = useState<Map<string, number>>(() => new Map())
+  const [bar, setBar] = useState<BarSession | null>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+
+  // The root the workspace events should match. A ref because events can
+  // arrive before React has re-rendered with the new root.
+  const rootRef = useRef<string | null>(null)
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
+  const handleEditorReady = useCallback((editor: monaco.editor.IStandaloneCodeEditor | null) => {
+    editorRef.current = editor
+  }, [])
 
   const dirtyKey = useSyncExternalStore(buffers.subscribe, buffers.dirtyKey)
   const dirty = useMemo(() => new Set(dirtyKey ? dirtyKey.split('\n') : []), [dirtyKey])
@@ -57,9 +88,15 @@ export default function App(): React.JSX.Element {
     try {
       const result = await window.api.openFolder(path)
       if (!result) return
+      rootRef.current = result.root
       buffers.disposeAll()
       setOpenPaths([])
       setActivePath(null)
+      setRecent([])
+      setClosedTabs([])
+      setFiles([])
+      setGit(NO_GIT)
+      setDirVersions(new Map())
       setNotice(null)
       setRoot(result.root)
       setEntries(result.entries)
@@ -94,6 +131,29 @@ export default function App(): React.JSX.Element {
     }
   }, [openFolder])
 
+  // Index, watcher, and git updates pushed from main.
+  useEffect(
+    () =>
+      window.api.onWorkspaceEvent((event) => {
+        if (event.root !== rootRef.current) return
+        if (event.type === 'index') {
+          setFiles(event.files)
+        } else if (event.type === 'git') {
+          setGit(new GitDecorations(event.state))
+        } else {
+          setDirVersions((previous) => {
+            const next = new Map(previous)
+            for (const dir of event.dirs) next.set(dir, (next.get(dir) ?? 0) + 1)
+            return next
+          })
+          if (event.dirs.includes(event.root)) {
+            window.api.readDir(event.root).then(setEntries, () => {})
+          }
+        }
+      }),
+    []
+  )
+
   const refresh = useCallback(async () => {
     if (!root) return
     try {
@@ -117,6 +177,7 @@ export default function App(): React.JSX.Element {
         }
       }
       setOpenPaths((paths) => (paths.includes(path) ? paths : [...paths, path]))
+      setRecent((list) => [path, ...list.filter((candidate) => candidate !== path)].slice(0, 50))
       setActivePath(path)
     },
     [runtime]
@@ -129,6 +190,9 @@ export default function App(): React.JSX.Element {
       const index = openPaths.indexOf(path)
       const remaining = openPaths.filter((candidate) => candidate !== path)
       setOpenPaths(remaining)
+      setClosedTabs((stack) =>
+        [...stack.filter((candidate) => candidate !== path), path].slice(-20)
+      )
       if (activePath === path) {
         setActivePath(remaining[Math.min(index, remaining.length - 1)] ?? null)
       }
@@ -161,38 +225,102 @@ export default function App(): React.JSX.Element {
     }
   }, [activePath])
 
-  // Every command arrives from the app menu (src/main/menu.ts), including
-  // keyboard shortcuts, which are the menu items' accelerators.
-  useEffect(
-    () =>
-      window.api.onMenuAction((action) => {
-        switch (action) {
-          case 'open-folder':
-            void openFolder()
-            break
-          case 'save':
-            void saveActive()
-            break
-          case 'refresh':
-            void refresh()
-            break
-          case 'close-tab':
-            if (activePath) closeTab(activePath)
-            else window.close()
-            break
-          case 'next-tab':
-            cycleTab(1)
-            break
-          case 'previous-tab':
-            cycleTab(-1)
-            break
-          case 'toggle-sidebar':
-            setSidebarVisible((visible) => !visible)
-            break
+  const gotoLine = useCallback((line: number) => {
+    const editor = editorRef.current
+    const model = editor?.getModel()
+    if (!editor || !model) return
+    const target = Math.max(1, Math.min(line, model.getLineCount()))
+    editor.revealLineInCenter(target)
+    editor.setPosition({ lineNumber: target, column: 1 })
+    editor.focus()
+  }, [])
+
+  const openBar = useCallback((query: string) => {
+    const editor = editorRef.current
+    const editorActions: PaletteCommand[] =
+      editor && editor.getModel()
+        ? editor
+            .getSupportedActions()
+            .filter((action) => action.label)
+            .map((action) => ({
+              id: `editor:${action.id}`,
+              label: action.label,
+              run: () => {
+                editor.focus()
+                void action.run()
+              }
+            }))
+        : []
+    setBar((current) => ({ id: (current?.id ?? 0) + 1, query, editorActions }))
+  }, [])
+
+  const closeBar = useCallback(() => {
+    setBar(null)
+    editorRef.current?.focus()
+  }, [])
+
+  // Every command, whether it came from a menu accelerator or the palette.
+  const runCommand = useCallback(
+    (id: CommandId) => {
+      switch (id) {
+        case 'open-folder':
+          void openFolder()
+          break
+        case 'save':
+          void saveActive()
+          break
+        case 'refresh':
+          void refresh()
+          break
+        case 'close-tab':
+          if (activePath) closeTab(activePath)
+          else window.close()
+          break
+        case 'reopen-closed-tab': {
+          const path = closedTabs[closedTabs.length - 1]
+          if (!path) break
+          setClosedTabs((stack) => stack.slice(0, -1))
+          void openFile(path)
+          break
         }
-      }),
-    [openFolder, saveActive, refresh, closeTab, cycleTab, activePath]
+        case 'next-tab':
+          cycleTab(1)
+          break
+        case 'previous-tab':
+          cycleTab(-1)
+          break
+        case 'toggle-sidebar':
+          setSidebarVisible((visible) => !visible)
+          break
+        case 'quick-open':
+          openBar('')
+          break
+        case 'command-palette':
+          openBar('>')
+          break
+        case 'keyboard-shortcuts':
+          setSheetOpen((open) => !open)
+          break
+      }
+    },
+    [openFolder, saveActive, refresh, closeTab, cycleTab, openFile, openBar, activePath, closedTabs]
   )
+
+  useEffect(() => window.api.onMenuAction(runCommand), [runCommand])
+
+  // Cmd/Ctrl+1..9 jumps to a tab. Not a menu item, so handled here.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (!hasPrimaryModifier(event) || event.shiftKey || event.altKey) return
+      if (!/^[1-9]$/.test(event.key)) return
+      const path = openPaths[Number(event.key) - 1]
+      if (!path) return
+      event.preventDefault()
+      setActivePath(path)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [openPaths])
 
   // Refuse to close the window over unsaved changes unless the user confirms.
   useEffect(() => {
@@ -207,83 +335,104 @@ export default function App(): React.JSX.Element {
     return () => window.removeEventListener('beforeunload', guard)
   }, [])
 
+  // The ">" palette: app commands, then Monaco's own editor actions.
+  const paletteCommands = useMemo<PaletteCommand[]>(() => {
+    if (!bar) return []
+    const app: PaletteCommand[] = COMMANDS.filter(
+      (command) => command.id !== 'quick-open' && command.id !== 'command-palette'
+    ).map((command) => ({
+      id: command.id,
+      label: command.label.replace(/…$/, ''),
+      accelerator: command.accelerator,
+      run: () => runCommand(command.id)
+    }))
+    return [...app, ...bar.editorActions]
+  }, [bar, runCommand])
+
+  const workspace = useMemo(() => ({ root, git, dirVersions }), [root, git, dirVersions])
+  const recentRelative = useMemo(() => recent.map((path) => toRelative(root, path)), [recent, root])
   const appClass = ['app', isMac && 'is-mac', !sidebarVisible && 'sidebar-hidden']
     .filter(Boolean)
     .join(' ')
 
   return (
-    <div className={appClass}>
-      <TitleBar root={root} />
-      {sidebarVisible && (
-        <Sidebar
-          entries={entries}
-          treeKey={treeKey}
-          activePath={activePath}
-          dirty={dirty}
-          onOpenFile={(path) => void openFile(path)}
-        />
-      )}
-      <main className="main">
-        {fatal ? (
-          <Empty title="The editor failed to load" detail={fatal} />
-        ) : !runtime ? (
-          <Empty title="Loading editor…" />
-        ) : (
-          <>
-            <Tabs
-              paths={openPaths}
-              activePath={activePath}
-              dirty={dirty}
-              onSelect={setActivePath}
-              onClose={closeTab}
-            />
-            <EditorPane model={activeModel} />
-            {!activeModel &&
-              (root ? (
-                <Empty
-                  title="Pick a file"
-                  detail="Select a file in the sidebar to start editing."
-                />
-              ) : (
-                <Empty title="Open a folder to get started" detail={`Or press ${modKey}O.`}>
-                  <button type="button" className="button" onClick={() => void openFolder()}>
-                    Open Folder…
-                  </button>
-                </Empty>
-              ))}
-          </>
+    <WorkspaceContext.Provider value={workspace}>
+      <div className={appClass}>
+        <header className="titlebar">
+          <CommandBar
+            root={root}
+            session={bar}
+            files={files}
+            recent={recentRelative}
+            commands={paletteCommands}
+            onOpen={() => openBar('')}
+            onClose={closeBar}
+            onOpenFile={(relative) => void openFile(root ? `${root}/${relative}` : relative)}
+            onGotoLine={gotoLine}
+          />
+        </header>
+        {sidebarVisible && (
+          <Sidebar
+            entries={entries}
+            treeKey={treeKey}
+            activePath={activePath}
+            dirty={dirty}
+            onOpenFile={(path) => void openFile(path)}
+          />
         )}
-      </main>
-      <StatusBar
-        root={root}
-        activePath={activePath}
-        isDirty={activePath !== null && dirty.has(activePath)}
-        language={activeModel ? languageDisplayName(activeModel.getLanguageId()) : null}
-        notice={notice}
-        themeId={themeId}
-        themes={runtime?.themes ?? []}
-        onThemeChange={setThemeId}
-      />
-    </div>
-  )
-}
-
-function Empty({
-  title,
-  detail,
-  children
-}: {
-  title: string
-  detail?: string
-  children?: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div className="empty">
-      <div className="empty-inner">
-        <h1>{title}</h1>
-        {detail && <p>{detail}</p>}
-        {children}
+        <main className="main">
+          {fatal ? (
+            <EmptyState title="The editor failed to load" detail={fatal} />
+          ) : !runtime ? (
+            <EmptyState title="Loading editor…" />
+          ) : (
+            <>
+              <Tabs
+                paths={openPaths}
+                activePath={activePath}
+                dirty={dirty}
+                onSelect={setActivePath}
+                onClose={closeTab}
+              />
+              <EditorPane model={activeModel} onReady={handleEditorReady} />
+              {!activeModel &&
+                (root ? (
+                  <EmptyState
+                    hints={[
+                      { label: 'Go to File', accelerator: accelerator('quick-open') },
+                      { label: 'Command Palette', accelerator: accelerator('command-palette') },
+                      { label: 'Toggle Sidebar', accelerator: accelerator('toggle-sidebar') },
+                      {
+                        label: 'Keyboard Shortcuts',
+                        accelerator: accelerator('keyboard-shortcuts')
+                      }
+                    ]}
+                  />
+                ) : (
+                  <EmptyState
+                    hints={[{ label: 'Open Folder', accelerator: accelerator('open-folder') }]}
+                  >
+                    <button type="button" className="button" onClick={() => void openFolder()}>
+                      Open Folder…
+                    </button>
+                  </EmptyState>
+                ))}
+            </>
+          )}
+        </main>
+        <StatusBar
+          root={root}
+          activePath={activePath}
+          isDirty={activePath !== null && dirty.has(activePath)}
+          language={activeModel ? languageDisplayName(activeModel.getLanguageId()) : null}
+          notice={notice}
+          git={git}
+          themeId={themeId}
+          themes={runtime?.themes ?? []}
+          onThemeChange={setThemeId}
+        />
+        {sheetOpen && <ShortcutsSheet onClose={() => setSheetOpen(false)} />}
       </div>
-    </div>
+    </WorkspaceContext.Provider>
   )
 }

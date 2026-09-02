@@ -3,12 +3,14 @@ import * as monaco from 'monaco-editor'
 
 interface Props {
   model: monaco.editor.ITextModel | null
+  /** Called once with the editor instance. Must be a stable function. */
+  onReady: (editor: monaco.editor.IStandaloneCodeEditor | null) => void
 }
 
 // A single Monaco editor instance that lives for the life of the app. Files
 // are swapped in by changing the model; scroll and cursor positions are saved
 // per model so returning to a file lands where you left it.
-export function EditorPane({ model }: Props): React.JSX.Element {
+export function EditorPane({ model, onReady }: Props): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const viewStates = useRef(new Map<string, monaco.editor.ICodeEditorViewState | null>())
@@ -36,11 +38,13 @@ export function EditorPane({ model }: Props): React.JSX.Element {
       guides: { bracketPairs: 'active' }
     })
     editorRef.current = editor
+    onReady(editor)
     return () => {
+      onReady(null)
       editor.dispose()
       editorRef.current = null
     }
-  }, [])
+  }, [onReady])
 
   useEffect(() => {
     const editor = editorRef.current

@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DirEntry } from '@shared/types'
 import { badgeFor } from '../lib/fileBadges'
+import { GIT_LETTER } from '../lib/git'
+import { toRelative, useWorkspace } from '../lib/workspaceContext'
 
 interface TreeProps {
   entries: DirEntry[]
@@ -32,15 +34,19 @@ interface NodeProps extends Omit<TreeProps, 'entries' | 'depth'> {
 }
 
 function DirectoryNode({ entry, depth, ...rest }: NodeProps): React.JSX.Element {
+  const { root, git, dirVersions } = useWorkspace()
   const [expanded, setExpanded] = useState(false)
   const [children, setChildren] = useState<DirEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const loadedRef = useRef(false)
+  const version = dirVersions.get(entry.path) ?? 0
 
   async function toggle(): Promise<void> {
     if (!expanded && children === null) {
       try {
         setChildren(await window.api.readDir(entry.path))
         setError(null)
+        loadedRef.current = true
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
       }
@@ -48,11 +54,28 @@ function DirectoryNode({ entry, depth, ...rest }: NodeProps): React.JSX.Element 
     setExpanded((value) => !value)
   }
 
+  // Re-read an expanded directory when the watcher says it changed, and when
+  // it is expanded again after being collapsed.
+  useEffect(() => {
+    if (!expanded || !loadedRef.current) return
+    let cancelled = false
+    window.api.readDir(entry.path).then(
+      (list) => {
+        if (!cancelled) setChildren(list)
+      },
+      () => {}
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [version, expanded, entry.path])
+
+  const status = git.dirStatus(toRelative(root, entry.path))
   return (
     <li role="treeitem" aria-expanded={expanded}>
       <button
         type="button"
-        className="node directory"
+        className={`node directory${status ? ` git-${status}` : ''}`}
         style={{ paddingLeft: depth * INDENT + 6 }}
         onClick={() => void toggle()}
         title={entry.path}
@@ -88,14 +111,17 @@ function DirectoryNode({ entry, depth, ...rest }: NodeProps): React.JSX.Element 
 }
 
 function FileNode({ entry, depth, activePath, dirty, onOpenFile }: NodeProps): React.JSX.Element {
+  const { root, git } = useWorkspace()
   const active = entry.path === activePath
   const isDirty = dirty.has(entry.path)
   const badge = badgeFor(entry.name)
+  const status = git.fileStatus(toRelative(root, entry.path))
+  const letter = status ? GIT_LETTER[status] : ''
   return (
     <li role="treeitem" aria-selected={active}>
       <button
         type="button"
-        className={`node file${active ? ' active' : ''}`}
+        className={`node file${active ? ' active' : ''}${status ? ` git-${status}` : ''}`}
         style={{ paddingLeft: depth * INDENT + 6 }}
         onClick={() => onOpenFile(entry.path)}
         title={entry.path}
@@ -124,7 +150,14 @@ function FileNode({ entry, depth, activePath, dirty, onOpenFile }: NodeProps): R
           )}
         </span>
         <span className="name">{entry.name}</span>
-        {isDirty && <span className="dirty-dot" aria-label="Unsaved changes" />}
+        <span className="node-trailing">
+          {isDirty && <span className="dirty-dot" aria-label="Unsaved changes" />}
+          {letter && (
+            <span className="git-letter" title={status ?? undefined}>
+              {letter}
+            </span>
+          )}
+        </span>
       </button>
     </li>
   )

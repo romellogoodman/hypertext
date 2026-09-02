@@ -24,12 +24,39 @@ side agrees on. It must stay free of runtime imports.
 `confirmDiscard` is the one synchronous call (`ipcRenderer.sendSync`). It backs
 the `beforeunload` guard in `App.tsx`, which cannot await.
 
-The app menu (`src/main/menu.ts`) is the only way "Open Folder", "Save" and
-"Refresh Folder" are triggered, including their keyboard shortcuts. The
-sidebar itself has no buttons. Menu clicks send a
+## Workspace events (main to renderer)
+
+`src/main/workspace.ts` owns everything that keeps the renderer current after
+a folder opens. `open-folder` returns the root listing immediately and then
+starts the workspace, which pushes `workspace-event` messages
+(`WorkspaceEvent` in `src/shared/types.ts`):
+
+- `index`: every file under the root as relative paths, for Go to File. From
+  `git ls-files --cached --others --exclude-standard` in a repo (so nested
+  `.gitignore`s are honored), otherwise a walk that honors the root
+  `.gitignore`. Capped at 100k entries.
+- `changed`: absolute directories whose listing changed, from a chokidar
+  watcher debounced 200ms. The watcher ignores `node_modules`, gitignored
+  paths, and all of `.git` except `HEAD`, `index`, and `refs`.
+- `git`: branch, ahead/behind, and every changed, untracked, or ignored path
+  from one `git status --porcelain=v2 --branch -z --ignored` call. Refreshed
+  after any fs batch and whenever the window regains focus. `repo: false`
+  when git is missing or the root is not a repo's top level.
+
+The renderer compares each event's `root` against a ref (not React state) so
+events that arrive before the re-render are still attributed correctly.
+`git status` paths are relative with forward slashes; `toRelative()` in
+`lib/workspaceContext.ts` converts tree paths to match.
+
+Every command is declared once in `src/shared/commands.ts` with its label,
+accelerator, and menu. `src/main/menu.ts` builds the File, View, Go, and Help
+menus from that list, so the shortcuts are OS accelerators. `App.tsx`'s
+`runCommand` is the single switch that acts on a command id, whether it came
+from a menu or the `>` palette. The only shortcut outside the list is
+Cmd/Ctrl+1..9 for tabs, a window keydown listener in `App.tsx`. Menu clicks send a
 `menu-action` message to the renderer, which `App.tsx` subscribes to through
-`window.api.onMenuAction`. Menu items carry stable `id`s (`open-folder`,
-`save`, `refresh`) so `scripts/smoke.mjs` can click them.
+`window.api.onMenuAction`. Menu item ids are the command ids, which is how
+`scripts/smoke.mjs` clicks them.
 
 ## Security boundary
 
@@ -54,13 +81,23 @@ with a handful of `useState` hooks rather than a store.
 - Dirty tracking compares the model's `getAlternativeVersionId()` against the
   id recorded at load or save. React reads it via `useSyncExternalStore`.
 - The file tree (`components/FileTree.tsx`) loads directory contents lazily on
-  expand and holds them in component state. Refresh Folder bumps a `key` on
-  the tree to throw all of that away.
+  expand and holds them in component state. `WorkspaceContext` carries a
+  per-directory version map; when the watcher reports a directory, its
+  version bumps and the expanded node re-reads itself. Refresh Folder bumps a
+  `key` on the whole tree instead. Git tints come from `GitDecorations`
+  (`lib/git.ts`), which answers file and folder status by relative path;
+  folders inherit the most significant status beneath them.
+- The command bar (`components/CommandBar.tsx`) is the title pill. Open, it
+  has three modes by prefix: files (fuzzysort over the index, recent files
+  when empty), `:` line number, `>` commands. The command list is the shared
+  app commands plus Monaco's `getSupportedActions()` captured at open time
+  (reading the editor ref during render is a lint error).
 - Settings persist in `localStorage` under the `hypertext.` prefix through
   `lib/storage.ts`: `theme`, `lastFolder`, and `sidebar` (visible/hidden).
 
-There is no file watcher. External changes are not detected until Refresh, and
-a file changed on disk will be overwritten on Save.
+The watcher keeps the tree, index, and git status current, but open buffers
+are not reloaded: a file changed on disk while its tab is open will be
+overwritten on Save.
 
 ## Window and layout
 

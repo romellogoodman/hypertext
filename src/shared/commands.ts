@@ -1,0 +1,77 @@
+// The single list of app commands. Main builds the menus (and so the
+// keyboard shortcuts) from it; the renderer uses it for the command palette,
+// the cheat sheet, and the keycap hints. Accelerators use Electron's syntax.
+
+export type CommandId =
+  | 'open-folder'
+  | 'save'
+  | 'refresh'
+  | 'close-tab'
+  | 'reopen-closed-tab'
+  | 'next-tab'
+  | 'previous-tab'
+  | 'toggle-sidebar'
+  | 'quick-open'
+  | 'command-palette'
+  | 'keyboard-shortcuts'
+
+export type MenuName = 'file' | 'view' | 'go' | 'help'
+
+export interface Command {
+  id: CommandId
+  label: string
+  accelerator: string
+  menu: MenuName
+  /** Commands in the same menu with different groups get a separator between them. */
+  group: number
+}
+
+export const COMMANDS: readonly Command[] = [
+  { id: 'open-folder', label: 'Open Folder…', accelerator: 'CmdOrCtrl+O', menu: 'file', group: 1 },
+  { id: 'save', label: 'Save', accelerator: 'CmdOrCtrl+S', menu: 'file', group: 1 },
+  {
+    id: 'refresh',
+    label: 'Refresh Folder',
+    accelerator: 'CmdOrCtrl+Shift+R',
+    menu: 'file',
+    group: 2
+  },
+  { id: 'close-tab', label: 'Close Tab', accelerator: 'CmdOrCtrl+W', menu: 'file', group: 3 },
+  {
+    id: 'reopen-closed-tab',
+    label: 'Reopen Closed Tab',
+    accelerator: 'CmdOrCtrl+Shift+T',
+    menu: 'file',
+    group: 3
+  },
+  {
+    id: 'toggle-sidebar',
+    label: 'Toggle Sidebar',
+    accelerator: 'CmdOrCtrl+B',
+    menu: 'view',
+    group: 1
+  },
+  { id: 'next-tab', label: 'Next Tab', accelerator: 'CmdOrCtrl+Alt+Right', menu: 'view', group: 2 },
+  {
+    id: 'previous-tab',
+    label: 'Previous Tab',
+    accelerator: 'CmdOrCtrl+Alt+Left',
+    menu: 'view',
+    group: 2
+  },
+  { id: 'quick-open', label: 'Go to File…', accelerator: 'CmdOrCtrl+P', menu: 'go', group: 1 },
+  {
+    id: 'command-palette',
+    label: 'Command Palette…',
+    accelerator: 'CmdOrCtrl+Shift+P',
+    menu: 'go',
+    group: 1
+  },
+  {
+    id: 'keyboard-shortcuts',
+    label: 'Keyboard Shortcuts',
+    accelerator: 'CmdOrCtrl+Shift+/',
+    menu: 'help',
+    group: 1
+  }
+]

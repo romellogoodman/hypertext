@@ -9,6 +9,7 @@
 // modified: a file named smoke-edit.txt is created inside it.
 import { _electron as electron } from 'playwright-core'
 import { createRequire } from 'node:module'
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -25,6 +26,15 @@ const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-smoke-'))
 function copyFixture(source) {
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-fixture-'))
   fs.cpSync(source, target, { recursive: true })
+  // A git repo so the status decorations have something to show.
+  try {
+    const git = (...args) => execFileSync('git', args, { cwd: target, stdio: 'ignore' })
+    git('init', '-q', '-b', 'main')
+    git('add', '-A')
+    git('-c', 'user.name=smoke', '-c', 'user.email=smoke@example.com', 'commit', '-qm', 'fixture')
+  } catch {
+    console.log('     (git not available; skipping repo setup)')
+  }
   return target
 }
 
@@ -152,7 +162,7 @@ try {
   await step('marks a file dirty after typing, then saves it', async () => {
     const target = path.join(folder, 'smoke-edit.txt')
     fs.writeFileSync(target, 'before')
-    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('refresh').click())
+    // No refresh: the watcher should surface the new file on its own.
     await clickNode('smoke-edit.txt')
     await page.waitForFunction(
       () => document.querySelector('.view-lines')?.textContent?.includes('before'),
@@ -171,6 +181,98 @@ try {
     })
     const onDisk = fs.readFileSync(target, 'utf8')
     if (onDisk !== 'before after') throw new Error(`file on disk is ${JSON.stringify(onDisk)}`)
+  })
+
+  await step('shows git status in the tree and the branch in the status bar', async () => {
+    if (!fs.existsSync(path.join(folder, '.git'))) return
+    await page.waitForFunction(
+      () => document.querySelector('.statusbar .branch')?.textContent?.includes('main'),
+      null,
+      { timeout: 10_000 }
+    )
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('.node.git-untracked')].some((node) =>
+          node.textContent?.includes('smoke-edit.txt')
+        ),
+      null,
+      { timeout: 10_000 }
+    )
+    const letter = await page
+      .locator('.node', { has: page.locator('.name', { hasText: /^smoke-edit\.txt$/ }) })
+      .locator('.git-letter')
+      .textContent()
+    if (letter !== 'U') throw new Error(`git letter is ${letter}`)
+    await shot('04b-git')
+  })
+
+  await step('opens a file from Go to File', async () => {
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('quick-open').click()
+    )
+    await page.waitForSelector('.command-input', { timeout: 5_000 })
+    await page.keyboard.type('greet')
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.command-result.selected')?.textContent?.includes('Greeting.tsx'),
+      null,
+      { timeout: 10_000 }
+    )
+    await shot('04c-quick-open')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(
+      () => document.querySelector('.tab.active .tab-name')?.textContent === 'Greeting.tsx',
+      null,
+      { timeout: 5_000 }
+    )
+    if (await page.locator('.command-input').count()) throw new Error('command bar stayed open')
+  })
+
+  await step('jumps to a line with :', async () => {
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('quick-open').click()
+    )
+    await page.waitForSelector('.command-input', { timeout: 5_000 })
+    await page.keyboard.type(':3')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(
+      () => document.querySelector('.line-numbers.active-line-number')?.textContent === '3',
+      null,
+      { timeout: 5_000 }
+    )
+  })
+
+  await step('runs a command from the > palette', async () => {
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('command-palette').click()
+    )
+    await page.waitForSelector('.command-input', { timeout: 5_000 })
+    const value = await page.locator('.command-input').inputValue()
+    if (value !== '>') throw new Error(`palette opened with ${JSON.stringify(value)}`)
+    await page.keyboard.type('toggle side')
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.command-result.selected')?.textContent?.includes('Toggle Sidebar'),
+      null,
+      { timeout: 5_000 }
+    )
+    await shot('04d-palette')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => !document.querySelector('.sidebar'), null, { timeout: 5_000 })
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('toggle-sidebar').click()
+    )
+    await page.waitForSelector('.sidebar', { timeout: 5_000 })
+  })
+
+  await step('shows and dismisses the keyboard shortcuts sheet', async () => {
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('keyboard-shortcuts').click()
+    )
+    await page.waitForSelector('.sheet', { timeout: 5_000 })
+    await shot('04e-shortcuts')
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => !document.querySelector('.sheet'), null, { timeout: 5_000 })
   })
 
   await step('switches to a light theme and recolors the chrome', async () => {

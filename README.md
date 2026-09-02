@@ -8,7 +8,14 @@ sixty VS Code themes. Nothing else.
 
 - **Folder tree** in the left sidebar, lazily loaded, dotfiles included, with
   small type badges (TS, JS, MD, ...) instead of icon packs. Hide it with `⌘B`.
+  It watches the folder, so files created or removed elsewhere show up on
+  their own.
 - **Tabs** for open files. Each keeps its edits and undo history until closed.
+- **Command bar** in the title strip: `⌘P` fuzzy-finds files, `:42` jumps to
+  a line, `>` lists every app command plus Monaco's editor actions.
+- **Git status** without a git panel: modified, added, and untracked files are
+  tinted in the tree with a trailing letter, ignored files are dimmed, and the
+  branch with ahead/behind counts sits in the status bar.
 - **Monaco editor**: find and replace, multi-cursor, bracket colorization,
   folding, everything VS Code's editor does out of the box.
 - **Real syntax highlighting** from TextMate grammars via Shiki, for
@@ -20,20 +27,23 @@ sixty VS Code themes. Nothing else.
   status bar recolor themselves from the theme's workbench colors.
 - Unsaved files show a dot in the tree and the status bar. Closing with
   unsaved changes asks first.
+- Every shortcut is listed in Help > Keyboard Shortcuts (`⇧⌘/`).
 - The last folder and theme are remembered between launches.
 
 ## Using it
 
-| Action         | How                             |
-| -------------- | ------------------------------- |
-| Open a folder  | `⌘O` or `hypertext <dir>`       |
-| Open a file    | Click it in the sidebar         |
-| Switch tabs    | Click a tab, or `⌘⌥→` and `⌘⌥←` |
-| Close a tab    | `⌘W`, the ×, or middle-click    |
-| Toggle sidebar | `⌘B`                            |
-| Save           | `⌘S`                            |
-| Switch theme   | The picker at the bottom right  |
-| Refresh tree   | `⌘⇧R` (File > Refresh Folder)   |
+| Action         | How                                                        |
+| -------------- | ---------------------------------------------------------- |
+| Open a folder  | `⌘O` or `hypertext <dir>`                                  |
+| Open a file    | Click it in the sidebar, or `⌘P` and type part of its name |
+| Go to line     | `⌘P`, then `:` and the number                              |
+| Run a command  | `⇧⌘P`, or `⌘P` and `>`                                     |
+| Switch tabs    | Click a tab, `⌘1` to `⌘9`, or `⌘⌥→` and `⌘⌥←`              |
+| Close a tab    | `⌘W`, the ×, or middle-click. `⇧⌘T` reopens it             |
+| Toggle sidebar | `⌘B`                                                       |
+| Save           | `⌘S`                                                       |
+| Switch theme   | The picker at the bottom right                             |
+| Refresh tree   | Automatic. `⌘⇧R` forces it                                 |
 
 Closing a tab with unsaved changes asks first. Opening a different folder
 closes everything.
@@ -68,7 +78,7 @@ Notes for coding agents live in `CLAUDE.md` and `agent_docs/`.
 ## How it is put together
 
 - `src/main/` (Node): window, app menu, filesystem access restricted to the
-  open folder.
+  open folder, the folder watcher, file index, and git status.
 - `src/preload/`: the `window.api` bridge, typed in `src/shared/types.ts`.
 - `src/renderer/src/`: the React app. `lib/monaco.ts` wires Shiki's grammars
   and themes into Monaco; `lib/chrome.ts` turns theme colors into CSS

@@ -105,6 +105,30 @@ export function applyChromeTheme(theme: ThemeRegistrationResolved): void {
     '--fg-tab-inactive': pick('tab.inactiveForeground') ?? withAlpha(editorFg, 0.6),
     '--tab-active-border': pick('tab.activeBorderTop', 'tab.activeBorder') ?? accent,
     '--bg-status': pick('statusBar.background') ?? appBg,
+    '--bg-dropdown':
+      pick('quickInput.background', 'editorWidget.background', 'dropdown.background') ?? sidebarBg,
+    '--fg-dropdown': pick('quickInput.foreground', 'editorWidget.foreground') ?? sidebarFg,
+    '--bg-list-focus':
+      pick('quickInputList.focusBackground', 'list.activeSelectionBackground') ??
+      withAlpha(accent, 0.3),
+    '--fg-list-focus':
+      pick('quickInputList.focusForeground', 'list.activeSelectionForeground') ?? sidebarFg,
+    '--bg-keycap': pick('keybindingLabel.background') ?? withAlpha(editorFg, 0.1),
+    '--border-keycap': pick('keybindingLabel.border') ?? withAlpha(editorFg, 0.2),
+    '--fg-keycap': pick('keybindingLabel.foreground') ?? sidebarFg,
+    '--shadow': dark ? 'rgb(0 0 0 / 0.5)' : 'rgb(0 0 0 / 0.16)',
+    '--git-modified':
+      pick('gitDecoration.modifiedResourceForeground') ?? (dark ? '#e2c08d' : '#895503'),
+    '--git-added': pick('gitDecoration.addedResourceForeground') ?? (dark ? '#81b88b' : '#587c0c'),
+    '--git-untracked':
+      pick('gitDecoration.untrackedResourceForeground') ?? (dark ? '#73c991' : '#007100'),
+    '--git-renamed':
+      pick('gitDecoration.renamedResourceForeground') ?? (dark ? '#73c991' : '#007100'),
+    '--git-deleted':
+      pick('gitDecoration.deletedResourceForeground') ?? (dark ? '#c74e39' : '#ad0707'),
+    '--git-conflict':
+      pick('gitDecoration.conflictingResourceForeground') ?? (dark ? '#e4676b' : '#ad0707'),
+    '--git-ignored': pick('gitDecoration.ignoredResourceForeground') ?? withAlpha(sidebarFg, 0.45),
     '--fg-status': pick('statusBar.foreground') ?? withAlpha(sidebarFg, 0.8),
     '--accent': accent,
     '--bg-button': pick('button.background') ?? accent,

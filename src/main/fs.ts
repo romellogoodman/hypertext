@@ -31,18 +31,21 @@ export async function readDir(dir: string): Promise<DirEntry[]> {
   const target = assertInsideRoot(dir)
   const dirents = await fs.readdir(target, { withFileTypes: true })
   const entries = await Promise.all(
-    dirents.map(async (dirent): Promise<DirEntry> => {
-      const entryPath = path.join(target, dirent.name)
-      let isDirectory = dirent.isDirectory()
-      if (dirent.isSymbolicLink()) {
-        try {
-          isDirectory = (await fs.stat(entryPath)).isDirectory()
-        } catch {
-          isDirectory = false
+    // `.git` is internal state, never something to edit; hide it like VS Code does.
+    dirents
+      .filter((dirent) => dirent.name !== '.git')
+      .map(async (dirent): Promise<DirEntry> => {
+        const entryPath = path.join(target, dirent.name)
+        let isDirectory = dirent.isDirectory()
+        if (dirent.isSymbolicLink()) {
+          try {
+            isDirectory = (await fs.stat(entryPath)).isDirectory()
+          } catch {
+            isDirectory = false
+          }
         }
-      }
-      return { name: dirent.name, path: entryPath, isDirectory }
-    })
+        return { name: dirent.name, path: entryPath, isDirectory }
+      })
   )
   return entries.sort(compareEntries)
 }

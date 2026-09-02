@@ -5,6 +5,11 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { installMenu } from './menu'
 import * as store from './fs'
+import { Workspace } from './workspace'
+
+const workspace = new Workspace((event) => {
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send('workspace-event', event)
+})
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -73,6 +78,8 @@ function registerIpc(): void {
     }
     const root = store.setRoot(dir)
     const entries = await store.readDir(root)
+    // The index, watcher and git status follow as workspace events.
+    workspace.open(root).catch((error) => console.error('workspace', error))
     return { root, entries }
   })
 
@@ -111,6 +118,9 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
+
+  // Git commands usually happen in a terminal; catch up when the user returns.
+  app.on('browser-window-focus', () => void workspace.refreshGit())
 
   // Packaged builds get the icon from build/icon.icns; in development the
   // Dock would otherwise show Electron's own icon.

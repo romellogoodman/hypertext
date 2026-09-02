@@ -1,18 +1,35 @@
 import { BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 import { is } from '@electron-toolkit/utils'
-import type { MenuAction } from '../shared/types'
+import { COMMANDS, type Command, type CommandId, type MenuName } from '../shared/commands'
 
-function sendToRenderer(action: MenuAction): void {
+function sendToRenderer(id: CommandId): void {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
-  win?.webContents.send('menu-action', action)
+  win?.webContents.send('menu-action', id)
 }
 
-function action(id: MenuAction, label: string, accelerator: string): MenuItemConstructorOptions {
-  return { id, label, accelerator, click: () => sendToRenderer(id) }
+function item(command: Command): MenuItemConstructorOptions {
+  return {
+    id: command.id,
+    label: command.label,
+    accelerator: command.accelerator,
+    click: () => sendToRenderer(command.id)
+  }
 }
 
-// Every editor command lives here so the shortcuts are real OS accelerators
-// and show up in the menus. The renderer just reacts to the action name.
+/** Menu items for one menu, from the shared command list, separators between groups. */
+function commandItems(menu: MenuName): MenuItemConstructorOptions[] {
+  const items: MenuItemConstructorOptions[] = []
+  let group: number | null = null
+  for (const command of COMMANDS.filter((candidate) => candidate.menu === menu)) {
+    if (group !== null && command.group !== group) items.push({ type: 'separator' })
+    items.push(item(command))
+    group = command.group
+  }
+  return items
+}
+
+// Every editor command is a menu item so its shortcut is a real OS
+// accelerator. The renderer just reacts to the command id.
 export function installMenu(): void {
   const isMac = process.platform === 'darwin'
   const template: MenuItemConstructorOptions[] = [
@@ -20,12 +37,8 @@ export function installMenu(): void {
     {
       label: 'File',
       submenu: [
-        action('open-folder', 'Open Folder…', 'CmdOrCtrl+O'),
-        action('save', 'Save', 'CmdOrCtrl+S'),
+        ...commandItems('file'),
         { type: 'separator' },
-        action('refresh', 'Refresh Folder', 'CmdOrCtrl+Shift+R'),
-        { type: 'separator' },
-        action('close-tab', 'Close Tab', 'CmdOrCtrl+W'),
         isMac ? { role: 'close', accelerator: 'Shift+CmdOrCtrl+W' } : { role: 'quit' }
       ]
     },
@@ -33,10 +46,7 @@ export function installMenu(): void {
     {
       label: 'View',
       submenu: [
-        action('toggle-sidebar', 'Toggle Sidebar', 'CmdOrCtrl+B'),
-        { type: 'separator' },
-        action('next-tab', 'Next Tab', 'CmdOrCtrl+Alt+Right'),
-        action('previous-tab', 'Previous Tab', 'CmdOrCtrl+Alt+Left'),
+        ...commandItems('view'),
         { type: 'separator' },
         ...(is.dev
           ? [
@@ -52,7 +62,9 @@ export function installMenu(): void {
         { role: 'togglefullscreen' }
       ]
     },
-    { role: 'windowMenu' }
+    { label: 'Go', submenu: commandItems('go') },
+    { role: 'windowMenu' },
+    { role: 'help', submenu: commandItems('help') }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }

@@ -9,15 +9,16 @@ any of Shiki's bundled VS Code themes. That is the whole product.
 The point is simplicity. Open source packages do the heavy lifting (Monaco
 for editing, Shiki for grammars and themes, electron-vite for the toolchain)
 and the code here is glue. Before adding a feature, ask whether a single-file
-editor needs it. There are no extensions, no file watching, no settings UI,
-and that is on purpose. Every command is an app-menu item with an
-accelerator (`src/main/menu.ts`); the renderer only reacts to action names.
+editor needs it. There are no extensions and no settings UI, and that is on
+purpose. Every command lives in one list (`src/shared/commands.ts`) that
+builds the menus, the shortcuts, the command palette, and the cheat sheet.
 
 ## Stack and layout
 
 Electron 39, electron-vite, React 19, TypeScript, npm. Three contexts:
 
-- `src/main/` runs in Node: window, app menu, filesystem, IPC handlers.
+- `src/main/` runs in Node: window, app menu, filesystem, IPC handlers, and
+  the workspace (folder watcher, file index, git status) that pushes events.
 - `src/preload/` exposes `window.api` to the renderer. Nothing else crosses.
 - `src/renderer/src/` is the React app. It has no Node access.
 - `src/shared/types.ts` holds the types both sides share (`HypertextApi`).
@@ -27,7 +28,8 @@ The renderer never touches the filesystem directly. New file operations go in
 
 Read the relevant doc before working in an area:
 
-- `agent_docs/architecture.md`: IPC flow, security boundary, renderer state.
+- `agent_docs/architecture.md`: IPC flow, workspace events, security
+  boundary, renderer state, command bar, git decorations.
 - `agent_docs/editor_and_themes.md`: Monaco, Shiki, adding languages/themes.
 - `agent_docs/building_and_running.md`: commands, smoke test, gotchas hit.
 

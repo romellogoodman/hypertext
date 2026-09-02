@@ -34,7 +34,10 @@ It writes screenshots (`01-folder.png` ...) to the screenshot dir (default
 written into it, so use a scratch copy, not a real project. The script
 expects the folder to contain `src/index.ts`, `src/components/Greeting.tsx`,
 a `package.json`, and optionally a binary `blob.bin` with a null byte;
-`scripts/fixture` has all of these plus a few other file types.
+`scripts/fixture` has all of these plus a few other file types. The temp copy
+is turned into a git repo with one commit so the git steps have a branch and
+an untracked file to check. The dirty-file step relies on the watcher: it
+writes a file to disk and waits for the tree to show it without a refresh.
 
 The app launched by the script gets `HYPERTEXT_USER_DATA` pointed at a temp
 directory, so it never sees or changes the real `lastFolder`/`theme`
@@ -80,6 +83,15 @@ because of `sips` and `iconutil`. In development the Dock icon is set from
 `resources/icon.png` in `src/main/index.ts`; packaged builds use the icns/ico.
 
 ## Gotchas already hit
+
+- Monaco renders spaces in `.view-line` as non-breaking spaces, so text
+  matching against editor DOM must use `\u00a0` or avoid spaces. The smoke
+  test reads `.line-numbers.active-line-number` for the cursor line instead.
+- `git rev-parse --show-toplevel` resolves symlinks; on macOS `/var/...`
+  becomes `/private/var/...`. Compare real paths or every temp folder looks
+  like a non-repo.
+- Electron menu accelerators can use `/` (`CmdOrCtrl+Shift+/` is the cheat
+  sheet). `CmdOrCtrl+/` would shadow Monaco's toggle-comment.
 
 - The Content-Security-Policy in `src/renderer/index.html` must allow
   `'wasm-unsafe-eval'` (Shiki), `worker-src 'self' blob:` (Monaco workers) and
