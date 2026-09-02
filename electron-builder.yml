@@ -10,6 +10,7 @@ files:
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
   - '!{scripts,agent_docs,.github,CLAUDE.md}'
+  - '!out/{smoke,*.png,*.mjs,*.log}'
 asarUnpack:
   - resources/**
   # worker_threads cannot read scripts out of an asar; main is small, unpack it whole.

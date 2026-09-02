@@ -64,6 +64,20 @@ uploaded as a workflow artifact, so a red run still leaves pictures to look
 at. macOS runners were avoided on purpose: on a private repo they bill at ten
 times the Linux rate.
 
+## What ships
+
+electron-builder packs `out/`, `resources/`, and production `dependencies`.
+Everything the renderer uses (Monaco, Shiki, react-feather, fuzzysort,
+React) is bundled into `out/renderer` at build time, so those packages live
+in `devDependencies`; only what main requires at runtime (`ignore`,
+`picomatch`, `@electron-toolkit/utils`) is a dependency. Keep it that way:
+one misplaced package can add 100 MB to `app.asar`. `out/main` is unpacked
+from the asar so the search worker thread can load its script.
+
+The renderer runs sandboxed (`sandbox: true`). A preload in that mode can
+use `contextBridge`, `ipcRenderer`, `webUtils`, and a trimmed `process`
+(`platform` is there); it cannot `require` Node modules.
+
 ## Releases
 
 `electron-builder.yml` publishes to GitHub Releases for the repo named in

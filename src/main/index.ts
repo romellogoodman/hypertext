@@ -35,7 +35,9 @@ function createWindow(): void {
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      // The preload only uses contextBridge, ipcRenderer, and webUtils, all
+      // available to sandboxed preloads. Costs about 50 ms of load time.
+      sandbox: true
     }
   })
 
