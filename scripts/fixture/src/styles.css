@@ -1,0 +1,3 @@
+:root { --accent: #ff6600; }
+.greeting { color: var(--accent); font-size: 1.25rem; }
+.greeting strong:hover { text-decoration: underline; }

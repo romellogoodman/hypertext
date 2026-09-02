@@ -1,0 +1,60 @@
+# Building, running, and verifying
+
+## Commands
+
+| Command             | What it does                                                  |
+| ------------------- | ------------------------------------------------------------- |
+| `npm run dev`       | Vite dev server with HMR plus an Electron window              |
+| `npm run build`     | Typecheck (both tsconfigs) then production build into `out/`  |
+| `npm start`         | Launch the last production build (`electron-vite preview`)    |
+| `npm run typecheck` | `tsc --noEmit` for node and web tsconfigs                     |
+| `npm run lint`      | ESLint (TypeScript, React, hooks, prettier)                   |
+| `npm run format`    | Prettier over the repo                                        |
+| `npm run build:mac` | Package a `.dmg`/`.app` with electron-builder into `dist/`     |
+
+Open a folder from the command line with `electron . <dir>` or, after
+`npm run build`, `npx electron out/main/index.js <dir>`.
+
+## Verifying a change
+
+Typecheck and lint catch most mistakes, but the editor only proves itself in
+a window. `scripts/smoke.mjs` launches the **built** app with Playwright,
+opens a folder, opens files, edits and saves one, switches theme, and fails
+on any renderer error:
+
+```bash
+npm run build
+npm run smoke                       # uses a temp copy of scripts/fixture
+node scripts/smoke.mjs <folder> [screenshot-dir]   # or a folder of your own
+```
+
+It writes screenshots (`01-folder.png` ...) to the screenshot dir (default
+`out/smoke`). Look at them. A folder you pass in gets a `smoke-edit.txt`
+written into it, so use a scratch copy, not a real project. The script
+expects the folder to contain `src/index.ts`, `src/components/Greeting.tsx`,
+a `package.json`, and optionally a binary `blob.bin` with a null byte;
+`scripts/fixture` has all of these plus a few other file types.
+
+The app launched by the script gets `HYPERTEXT_USER_DATA` pointed at a temp
+directory, so it never sees or changes the real `lastFolder`/`theme`
+settings. Its folder argument is read by `folderFromArgv()` in
+`src/main/index.ts`, which skips Electron switches like `--inspect`.
+
+To poke at the app ad hoc, copy the launch/waitForSelector/evaluate pattern
+from the script into a throwaway `.mjs` inside the repo (it must sit where
+`playwright-core` resolves, e.g. `out/`). Renderer console output is not
+printed to the terminal by default; set `ELECTRON_ENABLE_LOGGING=1` to see it.
+
+## Gotchas already hit
+
+- The Content-Security-Policy in `src/renderer/index.html` must allow
+  `'wasm-unsafe-eval'` (Shiki), `worker-src 'self' blob:` (Monaco workers) and
+  `font-src data:` (Monaco's codicon font). Tighten it and highlighting
+  silently stops.
+- `react-hooks` v7 rules are on. Calling a state-setting function
+  synchronously inside `useEffect` is an error; do it inside a promise
+  callback (see the boot effect in `App.tsx`) or an event handler.
+- `react-refresh/only-export-components` means component files export only
+  components. Helpers go in `src/renderer/src/lib/`.
+- `scripts/` is excluded from ESLint because the TypeScript rules would demand
+  return types on plain JavaScript.

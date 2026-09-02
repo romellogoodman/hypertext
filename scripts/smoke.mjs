@@ -1,0 +1,182 @@
+// End-to-end smoke run against the built app (run `npm run build` first).
+//
+//   node scripts/smoke.mjs [folder-to-open] [screenshot-dir]
+//
+// Launches Electron with Playwright, opens a folder, opens files, edits and
+// saves one, switches theme, and writes screenshots. Exits non-zero if any
+// step fails or the renderer throws. With no folder argument it copies
+// scripts/fixture to a temp directory and uses that. A folder you pass in is
+// modified: a file named smoke-edit.txt is created inside it.
+import { _electron as electron } from 'playwright-core'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import fs from 'node:fs'
+import os from 'node:os'
+
+const require = createRequire(import.meta.url)
+const projectRoot = path.resolve(import.meta.dirname, '..')
+const folder = process.argv[2]
+  ? path.resolve(process.argv[2])
+  : copyFixture(path.join(projectRoot, 'scripts', 'fixture'))
+const shotDir = path.resolve(process.argv[3] ?? path.join(projectRoot, 'out', 'smoke'))
+fs.mkdirSync(shotDir, { recursive: true })
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-smoke-'))
+
+function copyFixture(source) {
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-fixture-'))
+  fs.cpSync(source, target, { recursive: true })
+  return target
+}
+
+const failures = []
+const consoleErrors = []
+let page
+
+async function step(name, fn) {
+  try {
+    await fn()
+    console.log(`ok   ${name}`)
+  } catch (error) {
+    failures.push(name)
+    console.log(`FAIL ${name}\n     ${error.message.split('\n').slice(0, 8).join('\n     ')}`)
+  }
+}
+
+async function shot(name) {
+  const file = path.join(shotDir, `${name}.png`)
+  await page.screenshot({ path: file })
+  console.log(`     screenshot ${file}`)
+}
+
+/** Click the tree row whose label is exactly `name`. */
+async function clickNode(name) {
+  const row = page.locator('.node', {
+    has: page.locator('.name', { hasText: new RegExp(`^${name}$`) })
+  })
+  await row.first().waitFor({ timeout: 10_000 })
+  await row.first().click()
+}
+
+const app = await electron.launch({
+  executablePath: require('electron'),
+  args: [projectRoot, folder],
+  env: { ...process.env, HYPERTEXT_USER_DATA: userData },
+  timeout: 30_000
+})
+
+try {
+  page = await app.firstWindow()
+  page.on('pageerror', (error) => consoleErrors.push(`pageerror: ${error.message}`))
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(`console.error: ${message.text()}`)
+  })
+
+  await step('opens the folder from argv and lists it', async () => {
+    await page.waitForSelector('.tree-list', { timeout: 30_000 })
+    const text = await page.locator('.sidebar-body').innerText()
+    for (const expected of ['src', 'package.json']) {
+      if (!text.includes(expected)) throw new Error(`sidebar is missing ${expected}: ${text}`)
+    }
+    await shot('01-folder')
+  })
+
+  await step('opens a TypeScript file with Shiki highlighting', async () => {
+    await clickNode('src')
+    await clickNode('index.ts')
+    await page.waitForSelector('.monaco-editor .view-lines', { timeout: 15_000 })
+    await page.waitForFunction(
+      () => document.querySelector('.view-lines')?.textContent?.includes('greet'),
+      null,
+      { timeout: 10_000 }
+    )
+    const language = await page.locator('.statusbar .language').textContent()
+    if (language !== 'TypeScript') throw new Error(`language is ${language}`)
+    // Wait until tokens are colorized: distinct mtk classes beyond the default.
+    await page.waitForFunction(
+      () =>
+        new Set(
+          [...document.querySelectorAll('.view-line span[class*="mtk"]')].map((s) => s.className)
+        ).size >= 4,
+      null,
+      { timeout: 10_000 }
+    )
+    await shot('02-typescript')
+  })
+
+  await step('routes .tsx to the tsx grammar', async () => {
+    await clickNode('components')
+    await clickNode('Greeting.tsx')
+    await page.waitForFunction(
+      () => document.querySelector('.statusbar .language')?.textContent === 'TSX',
+      null,
+      { timeout: 10_000 }
+    )
+    await shot('03-tsx')
+  })
+
+  await step('marks a file dirty after typing, then saves it', async () => {
+    const target = path.join(folder, 'smoke-edit.txt')
+    fs.writeFileSync(target, 'before')
+    await page.locator('.icon-button[title="Refresh"]').click()
+    await clickNode('smoke-edit.txt')
+    await page.waitForFunction(
+      () => document.querySelector('.view-lines')?.textContent?.includes('before'),
+      null,
+      { timeout: 10_000 }
+    )
+    await page.locator('.monaco-editor .view-lines').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' after')
+    await page.waitForSelector('.node.active .dirty-dot', { timeout: 5_000 })
+    await page.waitForSelector('.statusbar .dirty-mark', { timeout: 5_000 })
+    await shot('04-dirty')
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('save').click())
+    await page.waitForFunction(() => !document.querySelector('.dirty-dot'), null, {
+      timeout: 5_000
+    })
+    const onDisk = fs.readFileSync(target, 'utf8')
+    if (onDisk !== 'before after') throw new Error(`file on disk is ${JSON.stringify(onDisk)}`)
+  })
+
+  await step('switches to a light theme and recolors the chrome', async () => {
+    const before = await page.evaluate(
+      () => getComputedStyle(document.querySelector('.sidebar')).backgroundColor
+    )
+    await page.selectOption('.theme-select', 'github-light')
+    await page.waitForFunction(
+      (previous) =>
+        getComputedStyle(document.querySelector('.sidebar')).backgroundColor !== previous,
+      before,
+      { timeout: 5_000 }
+    )
+    const editorBg = await page.evaluate(
+      () => getComputedStyle(document.querySelector('.monaco-editor')).backgroundColor
+    )
+    const [r, g, b] = editorBg.match(/\d+/g).map(Number)
+    if (r + g + b < 600) throw new Error(`editor background still dark: ${editorBg}`)
+    await shot('05-light-theme')
+  })
+
+  await step('refuses a binary file with a status bar notice', async () => {
+    if (!fs.existsSync(path.join(folder, 'blob.bin'))) return
+    await clickNode('blob.bin')
+    await page.waitForFunction(
+      () => /binary/i.test(document.querySelector('.statusbar .path')?.textContent ?? ''),
+      null,
+      { timeout: 5_000 }
+    )
+  })
+
+  await step('renderer logged no errors', async () => {
+    if (consoleErrors.length) throw new Error(consoleErrors.join(' | '))
+  })
+} finally {
+  await app.close().catch(() => {})
+  fs.rmSync(userData, { recursive: true, force: true })
+}
+
+if (failures.length) {
+  console.log(`\n${failures.length} step(s) failed`)
+  process.exit(1)
+}
+console.log('\nall steps passed')
