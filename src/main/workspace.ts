@@ -27,6 +27,7 @@ export class Workspace {
   private flushTimer: NodeJS.Timeout | null = null
   private gitRunning = false
   private gitQueued = false
+  private files: string[] = []
 
   constructor(private readonly emit: Emit) {}
 
@@ -58,6 +59,15 @@ export class Workspace {
     this.watcher = null
     this.root = null
     await watcher?.close()
+  }
+
+  get currentRoot(): string | null {
+    return this.root
+  }
+
+  /** The latest file index, relative paths. */
+  get currentFiles(): readonly string[] {
+    return this.files
   }
 
   /** Re-run git status now (used when the window regains focus). */
@@ -135,7 +145,10 @@ export class Workspace {
     const files = this.isRepo
       ? await gitListFiles(root)
       : await walkFiles(root, await loadIgnore(root))
-    if (this.root === root) this.emit({ type: 'index', root, files })
+    if (this.root === root) {
+      this.files = files
+      this.emit({ type: 'index', root, files })
+    }
   }
 }
 

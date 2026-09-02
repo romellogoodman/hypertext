@@ -17,8 +17,9 @@ builds the menus, the shortcuts, the command palette, and the cheat sheet.
 
 Electron 39, electron-vite, React 19, TypeScript, npm. Three contexts:
 
-- `src/main/` runs in Node: window, app menu, filesystem, IPC handlers, and
-  the workspace (folder watcher, file index, git status) that pushes events.
+- `src/main/` runs in Node: window, menus, filesystem, IPC handlers, search,
+  and the workspace (folder watcher, file index, git status) that pushes
+  events. `src/shared/search.ts` holds the regex semantics both sides share.
 - `src/preload/` exposes `window.api` to the renderer. Nothing else crosses.
 - `src/renderer/src/` is the React app. It has no Node access.
 - `src/shared/types.ts` holds the types both sides share (`HypertextApi`).

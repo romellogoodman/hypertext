@@ -84,7 +84,7 @@ try {
 
   await step('opens the folder from argv and lists it', async () => {
     await page.waitForSelector('.tree-list', { timeout: 30_000 })
-    const text = await page.locator('.sidebar-body').innerText()
+    const text = await page.locator('.sidebar-body:not([hidden])').innerText()
     for (const expected of ['src', 'package.json']) {
       if (!text.includes(expected)) throw new Error(`sidebar is missing ${expected}: ${text}`)
     }
@@ -395,6 +395,46 @@ try {
     await shot('04e-shortcuts')
     await page.keyboard.press('Escape')
     await page.waitForFunction(() => !document.querySelector('.sheet'), null, { timeout: 5_000 })
+  })
+
+  await step('searches across files from the sidebar', async () => {
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('find-in-files').click()
+    )
+    await page.waitForSelector('.search-input:focus', { timeout: 5_000 })
+    // Case-sensitive whole word, so "Greeting" is not a hit.
+    await page.locator('.search-toggle[title="Match Case"]').click()
+    await page.locator('.search-toggle[title="Match Whole Word"]').click()
+    await page.locator('.search-input').fill('greet')
+    await page.waitForFunction(() => document.querySelectorAll('.search-file').length >= 2, null, {
+      timeout: 15_000
+    })
+    await shot('04f-search')
+    await page.locator('.search-match').first().click()
+    await page.waitForSelector('.monaco-editor .selected-text', { timeout: 5_000 })
+  })
+
+  await step('replaces across files from the sidebar', async () => {
+    await page.locator('.search-expander').click()
+    await page.locator('.replace-input').fill('salute')
+    await page.locator('.search-toggle[title="Replace All"]').click()
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll('.search-file').length === 0 &&
+        /No results/.test(document.querySelector('.search-status')?.textContent ?? ''),
+      null,
+      { timeout: 15_000 }
+    )
+    const greeting = fs.readFileSync(path.join(folder, 'src/components/Greeting.tsx'), 'utf8')
+    const index = fs.readFileSync(path.join(folder, 'src/index.ts'), 'utf8')
+    if (!greeting.includes('salute(') || !index.includes('salute('))
+      throw new Error('replace did not reach disk')
+    if (/\bgreet\b/.test(greeting) || /\bgreet\b/.test(index))
+      throw new Error('some occurrences remain')
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('show-explorer').click()
+    )
+    await page.waitForSelector('.tree-list', { timeout: 5_000 })
   })
 
   await step('switches to a light theme and recolors the chrome', async () => {

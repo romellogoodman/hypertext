@@ -10,7 +10,9 @@ import { basename, dirname, isInside } from './lib/paths'
 import { hasPrimaryModifier } from './lib/keys'
 import { GitDecorations, NO_GIT } from './lib/git'
 import { WorkspaceContext, toRelative, type TreeEdit } from './lib/workspaceContext'
-import { Sidebar } from './components/Sidebar'
+import { Sidebar, type SidebarView } from './components/Sidebar'
+import type { ReplaceAllArgs, SearchFocusRequest, SearchViewHandle } from './components/SearchView'
+import { buildSearchRegex, replacementFor, type SearchMatch } from '@shared/search'
 import { Tabs } from './components/Tabs'
 import { EditorPane } from './components/EditorPane'
 import { StatusBar } from './components/StatusBar'
@@ -67,6 +69,12 @@ export default function App(): React.JSX.Element {
   const [sheetOpen, setSheetOpen] = useState(false)
   const [treeEdit, setTreeEdit] = useState<TreeEdit | null>(null)
   const [treeEditError, setTreeEditError] = useState<string | null>(null)
+  const [sidebarView, setSidebarView] = useState<SidebarView>('explorer')
+  const [searchRequest, setSearchRequest] = useState<(SearchFocusRequest & { id: number }) | null>(
+    null
+  )
+  const searchRef = useRef<SearchViewHandle>(null)
+  const pendingRevealRef = useRef<{ path: string; match: SearchMatch } | null>(null)
 
   // The root the workspace events should match. A ref because events can
   // arrive before React has re-rendered with the new root.
@@ -194,6 +202,98 @@ export default function App(): React.JSX.Element {
     },
     [runtime]
   )
+
+  const revealMatch = useCallback((match: SearchMatch) => {
+    const editor = editorRef.current
+    if (!editor) return
+    const range = new monaco.Range(
+      match.line,
+      match.column,
+      match.line,
+      match.column + match.length
+    )
+    editor.setSelection(range)
+    editor.revealRangeInCenter(range)
+    editor.focus()
+  }, [])
+
+  // A search result was clicked: open the file, then select the match once
+  // the editor shows that file (the effect below handles the async case).
+  const openMatch = useCallback(
+    async (relativePath: string, match: SearchMatch) => {
+      const path = root ? `${root}/${relativePath}` : relativePath
+      const current = editorRef.current?.getModel()?.uri.toString()
+      if (current === monaco.Uri.file(path).toString()) {
+        revealMatch(match)
+        return
+      }
+      pendingRevealRef.current = { path, match }
+      await openFile(path)
+    },
+    [root, openFile, revealMatch]
+  )
+
+  useEffect(() => {
+    const pending = pendingRevealRef.current
+    if (!pending || activePath !== pending.path) return
+    pendingRevealRef.current = null
+    revealMatch(pending.match)
+  }, [activePath, activeModel, revealMatch])
+
+  // Replace All: open buffers get an undoable edit and a save, the rest are
+  // rewritten by main. Both sides use the same regex from src/shared/search.ts.
+  const replaceAll = useCallback(
+    async ({ query, options, replacement, paths, matchCount }: ReplaceAllArgs) => {
+      if (!root || !window.api.confirmReplace(matchCount, paths.length)) return
+      const regex = buildSearchRegex(query, options)
+      if (!regex) return
+      const literal = replacementFor(replacement, options)
+      const closed: string[] = []
+      let changed = 0
+      for (const rel of paths) {
+        const path = `${root}/${rel}`
+        const model = buffers.get(path)
+        if (!model) {
+          closed.push(rel)
+          continue
+        }
+        const text = model.getValue()
+        const updated = text.replace(regex, literal)
+        if (updated === text) continue
+        model.pushEditOperations(
+          [],
+          [{ range: model.getFullModelRange(), text: updated }],
+          () => null
+        )
+        try {
+          await window.api.writeFile(path, updated)
+          buffers.markSaved(path)
+          changed++
+        } catch (error) {
+          setNotice(`Save failed: ${errorMessage(error)}`)
+        }
+      }
+      try {
+        changed += await window.api.replaceInFiles({ query, options, replacement, paths: closed })
+      } catch (error) {
+        setNotice(`Replace failed: ${errorMessage(error)}`)
+        return
+      }
+      setNotice(`Replaced in ${changed} ${changed === 1 ? 'file' : 'files'}`)
+    },
+    [root]
+  )
+
+  const showSearch = useCallback((request: SearchFocusRequest = {}) => {
+    setSidebarVisible(true)
+    setSidebarView('search')
+    setSearchRequest((current) => ({ id: (current?.id ?? 0) + 1, ...request }))
+  }, [])
+
+  // Focus the search input after the sidebar has rendered it.
+  useEffect(() => {
+    if (searchRequest) searchRef.current?.focus(searchRequest)
+  }, [searchRequest])
 
   // A path from the OS, the command line, or a drop: folders open as the
   // root; files open as a tab, switching folders first if they live elsewhere.
@@ -387,10 +487,11 @@ export default function App(): React.JSX.Element {
             void deletePath(path)
             break
           case 'find-in-folder':
+            showSearch({ include: toRelative(rootRef.current, path) || '.' })
             break
         }
       }),
-    [deletePath]
+    [deletePath, showSearch]
   )
 
   const saveActive = useCallback(async () => {
@@ -497,6 +598,23 @@ export default function App(): React.JSX.Element {
         case 'toggle-sidebar':
           setSidebarVisible((visible) => !visible)
           break
+        case 'show-explorer':
+          setSidebarVisible(true)
+          setSidebarView('explorer')
+          break
+        case 'find-in-files': {
+          const editor = editorRef.current
+          const selection = editor?.getSelection()
+          const selected =
+            editor &&
+            selection &&
+            !selection.isEmpty() &&
+            selection.startLineNumber === selection.endLineNumber
+              ? editor.getModel()?.getValueInRange(selection)
+              : undefined
+          showSearch({ query: selected || undefined })
+          break
+        }
         case 'quick-open':
           openBar('')
           break
@@ -516,6 +634,7 @@ export default function App(): React.JSX.Element {
       cycleTab,
       openFile,
       openBar,
+      showSearch,
       activePath,
       closedTabs,
       root
@@ -601,6 +720,11 @@ export default function App(): React.JSX.Element {
         {sidebarVisible && root && (
           <Sidebar
             root={root}
+            view={sidebarView}
+            onViewChange={setSidebarView}
+            searchRef={searchRef}
+            onOpenMatch={(relativePath, match) => void openMatch(relativePath, match)}
+            onReplaceAll={replaceAll}
             entries={entries}
             treeKey={treeKey}
             activePath={activePath}

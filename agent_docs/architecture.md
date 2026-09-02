@@ -58,6 +58,56 @@ Cmd/Ctrl+1..9 for tabs, a window keydown listener in `App.tsx`. Menu clicks send
 `window.api.onMenuAction`. Menu item ids are the command ids, which is how
 `scripts/smoke.mjs` clicks them.
 
+## Paths from outside
+
+`open-file` (Dock drops, Finder's Open With) and the command line both end
+up in the renderer's `openPath()`: a directory becomes the root; a file
+opens as a tab, switching to its parent folder first if it is not inside the
+current root. Before the window exists the path waits in `pendingPath` and
+is returned by `initial-path`. Drops onto the window are caught in the
+capture phase of `drop` so Monaco's text-drop handling does not see them;
+`webUtils.getPathForFile` in the preload turns the File into a path.
+
+## Files that change on disk
+
+The workspace emits `files-changed` for `change` and `unlink` events. For
+each open buffer, `App.tsx` reads the file and compares it with the text the
+buffer last loaded or saved (`BufferStore.savedTextOf`), which is how our own
+saves are recognized and ignored. A clean buffer is replaced as one undoable
+edit (`replaceFromDisk`). A dirty one is marked as a conflict: warning glyph
+on the tab, notice in the status bar, and `saveActive` asks overwrite, reload,
+or cancel through the synchronous `confirm-overwrite` dialog.
+
+## Context menu and file operations
+
+Right-click in the tree calls `show-context-menu`; `src/main/contextMenu.ts`
+builds a native menu for a file, a folder, or the root. Reveal, Open in
+Terminal, and the Copy Path items finish in main. New File, New Folder,
+Rename, Delete, and Find in Folder come back as a `context-action`, because
+they need the tree or the tabs. New and Rename render an inline input row
+(`TreeEdit` in `WorkspaceContext`, `TreeEditRow` in `FileTree.tsx`); the
+renderer validates the name and calls `create-file`, `create-directory`, or
+`rename-path`. Rename refuses while an affected buffer is dirty and otherwise
+moves open tabs to their new paths. Delete calls `trash-path`, which confirms,
+trashes (or offers a permanent delete where no Trash exists), and the renderer
+closes affected tabs. `HYPERTEXT_AUTO_CONFIRM=1` makes every native
+confirmation answer yes; only the smoke test sets it.
+
+## Search
+
+`src/shared/search.ts` builds the regex (escaping, whole word via Unicode
+lookarounds, case flag) and finds matches per line. `src/main/search.ts` runs
+it over the workspace index with a 16-way read pool, skipping files over 1 MB
+and binaries, applying include/exclude globs through picomatch (a bare name
+matches at any depth and everything beneath it), and streams `search-results`
+batches followed by `search-done`; a new search cancels the previous one.
+`SearchView.tsx` owns the query, options, and results, debounces 250 ms, and
+stays mounted while hidden so state survives switching views. Clicking a match
+sets `pendingRevealRef` and opens the file; an effect selects the range once
+the editor shows it. Replace All confirms, applies the same regex to open
+buffers as an undoable edit and saves them, then asks main to rewrite the
+closed files.
+
 ## Security boundary
 
 `src/main/fs.ts` keeps a single `root` and rejects any path outside it. The
@@ -95,9 +145,8 @@ with a handful of `useState` hooks rather than a store.
 - Settings persist in `localStorage` under the `hypertext.` prefix through
   `lib/storage.ts`: `theme`, `lastFolder`, and `sidebar` (visible/hidden).
 
-The watcher keeps the tree, index, and git status current, but open buffers
-are not reloaded: a file changed on disk while its tab is open will be
-overwritten on Save.
+The watcher keeps the tree, index, git status, and open buffers current (see
+"Files that change on disk").
 
 ## Window and layout
 

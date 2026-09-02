@@ -14,6 +14,8 @@ export type CommandId =
   | 'copy-path'
   | 'copy-relative-path'
   | 'toggle-sidebar'
+  | 'show-explorer'
+  | 'find-in-files'
   | 'quick-open'
   | 'command-palette'
   | 'keyboard-shortcuts'
@@ -66,6 +68,20 @@ export const COMMANDS: readonly Command[] = [
     id: 'toggle-sidebar',
     label: 'Toggle Sidebar',
     accelerator: 'CmdOrCtrl+B',
+    menu: 'view',
+    group: 1
+  },
+  {
+    id: 'show-explorer',
+    label: 'Explorer',
+    accelerator: 'CmdOrCtrl+Shift+E',
+    menu: 'view',
+    group: 1
+  },
+  {
+    id: 'find-in-files',
+    label: 'Search in Files',
+    accelerator: 'CmdOrCtrl+Shift+F',
     menu: 'view',
     group: 1
   },

@@ -41,7 +41,9 @@ writes a file to disk and waits for the tree to show it without a refresh.
 
 The app launched by the script gets `HYPERTEXT_USER_DATA` pointed at a temp
 directory, so it never sees or changes the real `lastFolder`/`theme`
-settings. Its folder argument is read by `folderFromArgv()` in
+settings, and `HYPERTEXT_AUTO_CONFIRM=1` so native confirmations (delete,
+replace all) answer yes. Native context menus cannot be clicked by
+Playwright; the script sends the same `context-action` messages main would. Its folder argument is read by `folderFromArgv()` in
 `src/main/index.ts`, which skips Electron switches like `--inspect`.
 
 To poke at the app ad hoc, copy the launch/waitForSelector/evaluate pattern
@@ -90,6 +92,9 @@ because of `sips` and `iconutil`. In development the Dock icon is set from
 - `git rev-parse --show-toplevel` resolves symlinks; on macOS `/var/...`
   becomes `/private/var/...`. Compare real paths or every temp folder looks
   like a non-repo.
+- Playwright locators are strict: once the sidebar had two `.sidebar-body`
+  elements (tree and search), `locator('.sidebar-body')` threw. Use
+  `:not([hidden])` or a more specific class.
 - Electron menu accelerators can use `/` (`CmdOrCtrl+Shift+/` is the cheat
   sheet). `CmdOrCtrl+/` would shadow Monaco's toggle-comment.
 

@@ -2,6 +2,7 @@
 // imports so every tsconfig can include it.
 
 import type { CommandId } from './commands'
+import type { SearchDone, SearchFileResult, SearchOptions, SearchRequest } from './search'
 
 export interface DirEntry {
   name: string
@@ -83,6 +84,19 @@ export interface HypertextApi {
   /** Confirms, then moves to the Trash. False if the user cancelled. */
   trashPath(path: string): Promise<boolean>
   revealInFinder(path: string): void
+  /** Start a search; results stream to onSearchResults, then onSearchDone. */
+  search(request: SearchRequest): void
+  cancelSearch(id: number): void
+  onSearchResults(callback: (batch: { id: number; files: SearchFileResult[] }) => void): () => void
+  onSearchDone(callback: (done: SearchDone) => void): () => void
+  /** Rewrite closed files on disk. Returns how many changed. */
+  replaceInFiles(request: {
+    query: string
+    options: SearchOptions
+    replacement: string
+    paths: string[]
+  }): Promise<number>
+  confirmReplace(matches: number, files: number): boolean
   showContextMenu(target: ContextTarget): void
   onContextAction(callback: (action: ContextAction) => void): () => void
   /** Synchronous native dialog. True means the user chose to discard unsaved changes. */

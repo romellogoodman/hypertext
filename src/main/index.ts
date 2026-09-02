@@ -7,6 +7,8 @@ import { installMenu } from './menu'
 import * as store from './fs'
 import { Workspace } from './workspace'
 import { showContextMenu } from './contextMenu'
+import { cancelSearch, replaceInFiles, runSearch, type ReplaceRequest } from './search'
+import type { SearchRequest } from '../shared/search'
 
 const workspace = new Workspace((event) => {
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('workspace-event', event)
@@ -132,6 +134,37 @@ function registerIpc(): void {
     return true
   })
   ipcMain.on('reveal-in-finder', (_event, target: string) => shell.showItemInFolder(target))
+  ipcMain.on('search', (event, request: SearchRequest) => {
+    const root = workspace.currentRoot
+    if (!root) return
+    void runSearch(event.sender, root, workspace.currentFiles, request)
+  })
+  ipcMain.on('search-cancel', (_event, id: number) => cancelSearch(id))
+  ipcMain.handle('replace-in-files', (_event, request: ReplaceRequest) => {
+    const root = workspace.currentRoot
+    if (!root) return 0
+    for (const rel of request.paths) store.insideRoot(join(root, rel))
+    return replaceInFiles(root, request)
+  })
+  ipcMain.on('confirm-replace', (event, matches: number, files: number) => {
+    if (process.env.HYPERTEXT_AUTO_CONFIRM) {
+      event.returnValue = true
+      return
+    }
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.MessageBoxSyncOptions = {
+      type: 'question',
+      buttons: ['Replace', 'Cancel'],
+      defaultId: 0,
+      cancelId: 1,
+      message: `Replace ${matches} ${matches === 1 ? 'occurrence' : 'occurrences'} across ${files} ${files === 1 ? 'file' : 'files'}?`,
+      detail: 'Open files are changed in the editor and saved. Other files are rewritten on disk.'
+    }
+    const choice = win
+      ? dialog.showMessageBoxSync(win, options)
+      : dialog.showMessageBoxSync(options)
+    event.returnValue = choice === 0
+  })
   ipcMain.on('show-context-menu', (event, target) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     if (win) showContextMenu(win, target)

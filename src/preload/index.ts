@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { ContextAction, HypertextApi, MenuAction, WorkspaceEvent } from '../shared/types'
+import type { SearchDone, SearchFileResult } from '../shared/search'
 
 const api: HypertextApi = {
   getInitialPath: () => ipcRenderer.invoke('initial-path'),
@@ -20,6 +21,21 @@ const api: HypertextApi = {
   renamePath: (from, to) => ipcRenderer.invoke('rename-path', from, to),
   trashPath: (path) => ipcRenderer.invoke('trash-path', path),
   revealInFinder: (path) => ipcRenderer.send('reveal-in-finder', path),
+  search: (request) => ipcRenderer.send('search', request),
+  cancelSearch: (id) => ipcRenderer.send('search-cancel', id),
+  onSearchResults: (callback) => {
+    const listener = (_event: unknown, batch: { id: number; files: SearchFileResult[] }): void =>
+      callback(batch)
+    ipcRenderer.on('search-results', listener)
+    return () => ipcRenderer.removeListener('search-results', listener)
+  },
+  onSearchDone: (callback) => {
+    const listener = (_event: unknown, done: SearchDone): void => callback(done)
+    ipcRenderer.on('search-done', listener)
+    return () => ipcRenderer.removeListener('search-done', listener)
+  },
+  replaceInFiles: (request) => ipcRenderer.invoke('replace-in-files', request),
+  confirmReplace: (matches, files) => ipcRenderer.sendSync('confirm-replace', matches, files),
   showContextMenu: (target) => ipcRenderer.send('show-context-menu', target),
   onContextAction: (callback) => {
     const listener = (_event: unknown, action: ContextAction): void => callback(action)

@@ -13,6 +13,15 @@ sixty VS Code themes. Nothing else.
 - **Tabs** for open files. Each keeps its edits and undo history until closed.
 - **Command bar** in the title strip: `⌘P` fuzzy-finds files, `:42` jumps to
   a line, `>` lists every app command plus Monaco's editor actions.
+- **Search across files** in the sidebar (`⇧⌘F`): match case, whole word,
+  regex, include and exclude globs, results grouped by file, and Replace All
+  that edits open tabs undoably and rewrites the rest on disk.
+- **Right-click** any file or folder: New File, New Folder, Reveal in Finder,
+  Open in Terminal, Find in Folder, Copy Path, Rename, Delete (to the Trash).
+- **Drop a folder or file** on the Dock icon or the window to open it. A file
+  opens its containing folder first.
+- **Files that change on disk** reload if you have no edits. If you do, the
+  tab gets a warning and saving asks whether to overwrite or reload.
 - **Git status** without a git panel: modified, added, and untracked files are
   tinted in the tree with a trailing letter, ignored files are dimmed, and the
   branch with ahead/behind counts sits in the status bar.
@@ -32,18 +41,21 @@ sixty VS Code themes. Nothing else.
 
 ## Using it
 
-| Action         | How                                                        |
-| -------------- | ---------------------------------------------------------- |
-| Open a folder  | `⌘O` or `hypertext <dir>`                                  |
-| Open a file    | Click it in the sidebar, or `⌘P` and type part of its name |
-| Go to line     | `⌘P`, then `:` and the number                              |
-| Run a command  | `⇧⌘P`, or `⌘P` and `>`                                     |
-| Switch tabs    | Click a tab, `⌘1` to `⌘9`, or `⌘⌥→` and `⌘⌥←`              |
-| Close a tab    | `⌘W`, the ×, or middle-click. `⇧⌘T` reopens it             |
-| Toggle sidebar | `⌘B`                                                       |
-| Save           | `⌘S`                                                       |
-| Switch theme   | The picker at the bottom right                             |
-| Refresh tree   | Automatic. `⌘⇧R` forces it                                 |
+| Action                   | How                                                        |
+| ------------------------ | ---------------------------------------------------------- |
+| Open a folder            | `⌘O` or `hypertext <dir>`                                  |
+| Open a file              | Click it in the sidebar, or `⌘P` and type part of its name |
+| Go to line               | `⌘P`, then `:` and the number                              |
+| Run a command            | `⇧⌘P`, or `⌘P` and `>`                                     |
+| Search in files          | `⇧⌘F`. `⇧⌘E` returns to the tree                           |
+| New file, rename, delete | Right-click in the tree                                    |
+| Reveal, copy path        | `⌥⌘R`, `⌥⌘C` on the active file                            |
+| Switch tabs              | Click a tab, `⌘1` to `⌘9`, or `⌘⌥→` and `⌘⌥←`              |
+| Close a tab              | `⌘W`, the ×, or middle-click. `⇧⌘T` reopens it             |
+| Toggle sidebar           | `⌘B`                                                       |
+| Save                     | `⌘S`                                                       |
+| Switch theme             | The picker at the bottom right                             |
+| Refresh tree             | Automatic. `⌘⇧R` forces it                                 |
 
 Closing a tab with unsaved changes asks first. Opening a different folder
 closes everything.
@@ -77,8 +89,8 @@ Notes for coding agents live in `CLAUDE.md` and `agent_docs/`.
 
 ## How it is put together
 
-- `src/main/` (Node): window, app menu, filesystem access restricted to the
-  open folder, the folder watcher, file index, and git status.
+- `src/main/` (Node): window, menus, filesystem access restricted to the
+  open folder, the folder watcher, file index, git status, and search.
 - `src/preload/`: the `window.api` bridge, typed in `src/shared/types.ts`.
 - `src/renderer/src/`: the React app. `lib/monaco.ts` wires Shiki's grammars
   and themes into Monaco; `lib/chrome.ts` turns theme colors into CSS
