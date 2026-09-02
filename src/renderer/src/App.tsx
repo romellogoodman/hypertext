@@ -6,7 +6,9 @@ import { applyChromeTheme } from './lib/chrome'
 import { BufferStore } from './lib/buffers'
 import { loadSetting, saveSetting } from './lib/storage'
 import { basename } from './lib/paths'
+import { TitleBar } from './components/TitleBar'
 import { Sidebar } from './components/Sidebar'
+import { Tabs } from './components/Tabs'
 import { EditorPane } from './components/EditorPane'
 import { StatusBar } from './components/StatusBar'
 
@@ -26,9 +28,11 @@ export default function App(): React.JSX.Element {
   const [root, setRoot] = useState<string | null>(null)
   const [entries, setEntries] = useState<DirEntry[]>([])
   const [treeKey, setTreeKey] = useState(0)
+  const [openPaths, setOpenPaths] = useState<string[]>([])
   const [activePath, setActivePath] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [themeId, setThemeId] = useState(() => loadSetting('theme') ?? DEFAULT_THEME)
+  const [sidebarVisible, setSidebarVisible] = useState(() => loadSetting('sidebar') !== 'hidden')
 
   const dirtyKey = useSyncExternalStore(buffers.subscribe, buffers.dirtyKey)
   const dirty = useMemo(() => new Set(dirtyKey ? dirtyKey.split('\n') : []), [dirtyKey])
@@ -43,6 +47,10 @@ export default function App(): React.JSX.Element {
     saveSetting('theme', id)
   }, [runtime, themeId])
 
+  useEffect(() => {
+    saveSetting('sidebar', sidebarVisible ? 'visible' : 'hidden')
+  }, [sidebarVisible])
+
   const openFolder = useCallback(async (path?: string) => {
     const unsaved = buffers.dirtyPaths().length
     if (unsaved > 0 && !window.api.confirmDiscard(unsaved)) return
@@ -50,6 +58,7 @@ export default function App(): React.JSX.Element {
       const result = await window.api.openFolder(path)
       if (!result) return
       buffers.disposeAll()
+      setOpenPaths([])
       setActivePath(null)
       setNotice(null)
       setRoot(result.root)
@@ -65,8 +74,8 @@ export default function App(): React.JSX.Element {
   }, [])
 
   // Boot Monaco and Shiki once, then open the folder from the command line or
-  // the last one used. The cancelled
-  // flag keeps React's development double-mount from opening it twice.
+  // the last one used. The cancelled flag keeps React's development
+  // double-mount from opening it twice.
   useEffect(() => {
     let cancelled = false
     loadEditorRuntime().then(
@@ -107,9 +116,33 @@ export default function App(): React.JSX.Element {
           return
         }
       }
+      setOpenPaths((paths) => (paths.includes(path) ? paths : [...paths, path]))
       setActivePath(path)
     },
     [runtime]
+  )
+
+  const closeTab = useCallback(
+    (path: string) => {
+      if (buffers.isDirty(path) && !window.api.confirmDiscard(1)) return
+      buffers.close(path)
+      const index = openPaths.indexOf(path)
+      const remaining = openPaths.filter((candidate) => candidate !== path)
+      setOpenPaths(remaining)
+      if (activePath === path) {
+        setActivePath(remaining[Math.min(index, remaining.length - 1)] ?? null)
+      }
+    },
+    [openPaths, activePath]
+  )
+
+  const cycleTab = useCallback(
+    (delta: 1 | -1) => {
+      if (!activePath || openPaths.length < 2) return
+      const index = openPaths.indexOf(activePath)
+      setActivePath(openPaths[(index + delta + openPaths.length) % openPaths.length])
+    },
+    [openPaths, activePath]
   )
 
   const saveActive = useCallback(async () => {
@@ -128,15 +161,37 @@ export default function App(): React.JSX.Element {
     }
   }, [activePath])
 
-  // App menu (File > Open Folder…, Save, Refresh Folder) and their shortcuts.
+  // Every command arrives from the app menu (src/main/menu.ts), including
+  // keyboard shortcuts, which are the menu items' accelerators.
   useEffect(
     () =>
       window.api.onMenuAction((action) => {
-        if (action === 'open-folder') void openFolder()
-        if (action === 'save') void saveActive()
-        if (action === 'refresh') void refresh()
+        switch (action) {
+          case 'open-folder':
+            void openFolder()
+            break
+          case 'save':
+            void saveActive()
+            break
+          case 'refresh':
+            void refresh()
+            break
+          case 'close-tab':
+            if (activePath) closeTab(activePath)
+            else window.close()
+            break
+          case 'next-tab':
+            cycleTab(1)
+            break
+          case 'previous-tab':
+            cycleTab(-1)
+            break
+          case 'toggle-sidebar':
+            setSidebarVisible((visible) => !visible)
+            break
+        }
       }),
-    [openFolder, saveActive, refresh]
+    [openFolder, saveActive, refresh, closeTab, cycleTab, activePath]
   )
 
   // Refuse to close the window over unsaved changes unless the user confirms.
@@ -152,16 +207,22 @@ export default function App(): React.JSX.Element {
     return () => window.removeEventListener('beforeunload', guard)
   }, [])
 
+  const appClass = ['app', isMac && 'is-mac', !sidebarVisible && 'sidebar-hidden']
+    .filter(Boolean)
+    .join(' ')
+
   return (
-    <div className={`app${isMac ? ' is-mac' : ''}`}>
-      <Sidebar
-        root={root}
-        entries={entries}
-        treeKey={treeKey}
-        activePath={activePath}
-        dirty={dirty}
-        onOpenFile={(path) => void openFile(path)}
-      />
+    <div className={appClass}>
+      <TitleBar root={root} />
+      {sidebarVisible && (
+        <Sidebar
+          entries={entries}
+          treeKey={treeKey}
+          activePath={activePath}
+          dirty={dirty}
+          onOpenFile={(path) => void openFile(path)}
+        />
+      )}
       <main className="main">
         {fatal ? (
           <Empty title="The editor failed to load" detail={fatal} />
@@ -169,6 +230,13 @@ export default function App(): React.JSX.Element {
           <Empty title="Loading editor…" />
         ) : (
           <>
+            <Tabs
+              paths={openPaths}
+              activePath={activePath}
+              dirty={dirty}
+              onSelect={setActivePath}
+              onClose={closeTab}
+            />
             <EditorPane model={activeModel} />
             {!activeModel &&
               (root ? (

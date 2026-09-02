@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { DirEntry } from '@shared/types'
+import { badgeFor } from '../lib/fileBadges'
 
 interface TreeProps {
   entries: DirEntry[]
@@ -52,15 +53,32 @@ function DirectoryNode({ entry, depth, ...rest }: NodeProps): React.JSX.Element 
       <button
         type="button"
         className="node directory"
-        style={{ paddingLeft: depth * INDENT + 8 }}
+        style={{ paddingLeft: depth * INDENT + 6 }}
         onClick={() => void toggle()}
         title={entry.path}
       >
-        <Chevron open={expanded} />
+        <span className="icon-slot">
+          <svg
+            className={`chevron${expanded ? ' open' : ''}`}
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 4l4 4-4 4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
         <span className="name">{entry.name}</span>
       </button>
       {expanded && error && (
-        <div className="node-error" style={{ paddingLeft: (depth + 1) * INDENT + 8 }}>
+        <div className="node-error" style={{ paddingLeft: (depth + 1) * INDENT + 6 }}>
           {error}
         </div>
       )}
@@ -72,41 +90,42 @@ function DirectoryNode({ entry, depth, ...rest }: NodeProps): React.JSX.Element 
 function FileNode({ entry, depth, activePath, dirty, onOpenFile }: NodeProps): React.JSX.Element {
   const active = entry.path === activePath
   const isDirty = dirty.has(entry.path)
+  const badge = badgeFor(entry.name)
   return (
     <li role="treeitem" aria-selected={active}>
       <button
         type="button"
         className={`node file${active ? ' active' : ''}`}
-        style={{ paddingLeft: depth * INDENT + 8 }}
+        style={{ paddingLeft: depth * INDENT + 6 }}
         onClick={() => onOpenFile(entry.path)}
         title={entry.path}
       >
-        <Chevron open={false} hidden />
+        <span className="icon-slot">
+          {badge ? (
+            <span className="badge" style={{ color: badge.color }} aria-hidden="true">
+              {badge.label}
+            </span>
+          ) : (
+            <svg
+              className="file-glyph"
+              viewBox="0 0 16 16"
+              width="16"
+              height="16"
+              aria-hidden="true"
+            >
+              <path
+                d="M4 2.5h5l3 3v8H4z M9 2.5v3h3"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
+        </span>
         <span className="name">{entry.name}</span>
         {isDirty && <span className="dirty-dot" aria-label="Unsaved changes" />}
       </button>
     </li>
-  )
-}
-
-function Chevron({ open, hidden = false }: { open: boolean; hidden?: boolean }): React.JSX.Element {
-  return (
-    <svg
-      className={`chevron${open ? ' open' : ''}`}
-      style={hidden ? { visibility: 'hidden' } : undefined}
-      viewBox="0 0 16 16"
-      width="16"
-      height="16"
-      aria-hidden="true"
-    >
-      <path
-        d="M6 4l4 4-4 4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   )
 }

@@ -115,6 +115,40 @@ try {
     await shot('03-tsx')
   })
 
+  await step('shows a tab per open file and closes one from the File menu', async () => {
+    const names = await page.locator('.tab .tab-name').allTextContents()
+    if (names.join(',') !== 'index.ts,Greeting.tsx') throw new Error(`tabs are ${names.join(',')}`)
+    const active = await page.locator('.tab.active .tab-name').textContent()
+    if (active !== 'Greeting.tsx') throw new Error(`active tab is ${active}`)
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
+    await page.waitForFunction(() => document.querySelectorAll('.tab').length === 1, null, {
+      timeout: 5_000
+    })
+    const remaining = await page.locator('.tab.active .tab-name').textContent()
+    if (remaining !== 'index.ts') throw new Error(`active tab after close is ${remaining}`)
+    await shot('03b-tabs')
+  })
+
+  await step('labels files with type badges', async () => {
+    const badge = await page
+      .locator('.node', { has: page.locator('.name', { hasText: /^index\.ts$/ }) })
+      .locator('.badge')
+      .textContent()
+    if (badge !== 'TS') throw new Error(`badge is ${badge}`)
+  })
+
+  await step('hides and shows the sidebar from the View menu', async () => {
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('toggle-sidebar').click()
+    )
+    await page.waitForFunction(() => !document.querySelector('.sidebar'), null, { timeout: 5_000 })
+    await shot('03c-sidebar-hidden')
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('toggle-sidebar').click()
+    )
+    await page.waitForSelector('.sidebar', { timeout: 5_000 })
+  })
+
   await step('marks a file dirty after typing, then saves it', async () => {
     const target = path.join(folder, 'smoke-edit.txt')
     fs.writeFileSync(target, 'before')

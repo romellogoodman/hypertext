@@ -6,7 +6,9 @@ sixty VS Code themes. Nothing else.
 
 ## What you get
 
-- **Folder tree** in the left sidebar, lazily loaded, dotfiles included.
+- **Folder tree** in the left sidebar, lazily loaded, dotfiles included, with
+  small type badges (TS, JS, MD, ...) instead of icon packs. Hide it with `⌘B`.
+- **Tabs** for open files. Each keeps its edits and undo history until closed.
 - **Monaco editor**: find and replace, multi-cursor, bracket colorization,
   folding, everything VS Code's editor does out of the box.
 - **Real syntax highlighting** from TextMate grammars via Shiki, for
@@ -22,16 +24,19 @@ sixty VS Code themes. Nothing else.
 
 ## Using it
 
-| Action        | How                            |
-| ------------- | ------------------------------ |
-| Open a folder | `⌘O` or `hypertext <dir>`      |
-| Open a file   | Click it in the sidebar        |
-| Save          | `⌘S`                           |
-| Switch theme  | The picker at the bottom right |
-| Refresh tree  | `⌘⇧R` (File > Refresh Folder)  |
+| Action         | How                             |
+| -------------- | ------------------------------- |
+| Open a folder  | `⌘O` or `hypertext <dir>`       |
+| Open a file    | Click it in the sidebar         |
+| Switch tabs    | Click a tab, or `⌘⌥→` and `⌘⌥←` |
+| Close a tab    | `⌘W`, the ×, or middle-click    |
+| Toggle sidebar | `⌘B`                            |
+| Save           | `⌘S`                            |
+| Switch theme   | The picker at the bottom right  |
+| Refresh tree   | `⌘⇧R` (File > Refresh Folder)   |
 
-Switching between files keeps each file's edits and undo history until you
-open a different folder.
+Closing a tab with unsaved changes asks first. Opening a different folder
+closes everything.
 
 ## Running from source
 

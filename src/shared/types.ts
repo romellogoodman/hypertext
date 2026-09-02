@@ -12,7 +12,8 @@ export interface OpenFolderResult {
   entries: DirEntry[]
 }
 
-export type MenuAction = 'open-folder' | 'save' | 'refresh'
+export type MenuAction =
+  'open-folder' | 'save' | 'refresh' | 'close-tab' | 'next-tab' | 'previous-tab' | 'toggle-sidebar'
 
 /** The bridge the preload script exposes as `window.api`. */
 export interface HypertextApi {

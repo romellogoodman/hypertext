@@ -9,8 +9,9 @@ any of Shiki's bundled VS Code themes. That is the whole product.
 The point is simplicity. Open source packages do the heavy lifting (Monaco
 for editing, Shiki for grammars and themes, electron-vite for the toolchain)
 and the code here is glue. Before adding a feature, ask whether a single-file
-editor needs it. There are no tabs, no extensions, no file watching, no
-settings UI, and that is on purpose.
+editor needs it. There are no extensions, no file watching, no settings UI,
+and that is on purpose. Every command is an app-menu item with an
+accelerator (`src/main/menu.ts`); the renderer only reacts to action names.
 
 ## Stack and layout
 

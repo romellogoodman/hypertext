@@ -48,6 +48,11 @@ function shade(hex: string, amount: number): string {
   return css({ r: mixChannel(c.r), g: mixChannel(c.g), b: mixChannel(c.b), a: 1 })
 }
 
+function luminance(hex: string): number {
+  const c = parseHex(hex)
+  return c ? 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b : 128
+}
+
 export function applyChromeTheme(theme: ThemeRegistrationResolved): void {
   const colors: Record<string, string | undefined> = theme.colors ?? {}
   const dark = theme.type !== 'light'
@@ -65,6 +70,19 @@ export function applyChromeTheme(theme: ThemeRegistrationResolved): void {
     withAlpha(editorFg, 0.12)
   const accent = pick('focusBorder', 'button.background', 'textLink.foreground') ?? '#3b82f6'
 
+  // The window background sits behind the inset sidebar and editor panels.
+  // Use the darkest chrome color the theme defines, then push it a little
+  // further so both panels read as raised against it.
+  const chromeCandidates = [
+    pick('activityBar.background'),
+    pick('titleBar.activeBackground'),
+    sidebarBg,
+    editorBg
+  ].filter((value): value is string => Boolean(value))
+  const darkest = chromeCandidates.sort((a, b) => luminance(a) - luminance(b))[0]
+  const appBg = shade(darkest, dark ? -0.25 : -0.035)
+  const tabsBg = pick('editorGroupHeader.tabsBackground') ?? sidebarBg
+
   const vars: Record<string, string> = {
     '--bg-editor': editorBg,
     '--fg-editor': editorFg,
@@ -78,8 +96,15 @@ export function applyChromeTheme(theme: ThemeRegistrationResolved): void {
       pick('list.activeSelectionBackground', 'list.inactiveSelectionBackground') ??
       withAlpha(accent, 0.3),
     '--fg-active': pick('list.activeSelectionForeground') ?? sidebarFg,
-    '--bg-titlebar': pick('titleBar.activeBackground') ?? sidebarBg,
-    '--bg-status': pick('statusBar.background') ?? sidebarBg,
+    '--bg-app': appBg,
+    '--bg-pill': pick('commandCenter.background') ?? withAlpha(editorFg, 0.07),
+    '--bg-tabs': tabsBg,
+    '--bg-tab-active': pick('tab.activeBackground') ?? editorBg,
+    '--bg-tab-inactive': pick('tab.inactiveBackground') ?? tabsBg,
+    '--fg-tab-active': pick('tab.activeForeground') ?? editorFg,
+    '--fg-tab-inactive': pick('tab.inactiveForeground') ?? withAlpha(editorFg, 0.6),
+    '--tab-active-border': pick('tab.activeBorderTop', 'tab.activeBorder') ?? accent,
+    '--bg-status': pick('statusBar.background') ?? appBg,
     '--fg-status': pick('statusBar.foreground') ?? withAlpha(sidebarFg, 0.8),
     '--accent': accent,
     '--bg-button': pick('button.background') ?? accent,

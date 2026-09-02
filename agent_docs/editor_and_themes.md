@@ -60,6 +60,10 @@ Changing the theme does two things (see the theme effect in `App.tsx`):
    CSS custom properties on `:root`. Themes may omit any key, so every
    property has a fallback chain that ends in a color derived from the editor
    background and foreground. Add new chrome colors there, not in CSS.
+   The window background behind the panels (`--bg-app`) is the darkest of
+   the theme's activity bar, title bar, sidebar, and editor colors, pushed a
+   little darker still so both panels read as raised. Tab colors come from
+   the `tab.*` and `editorGroupHeader.tabsBackground` keys.
 
 The defaults in `assets/app.css` only cover the moment before Monaco loads.
 

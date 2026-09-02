@@ -47,24 +47,29 @@ with an error; the renderer shows the message in the status bar.
 with a handful of `useState` hooks rather than a store.
 
 - Open files live in a `BufferStore` (`src/renderer/src/lib/buffers.ts`), one
-  Monaco `ITextModel` per absolute path. Models are never disposed until a
-  different folder is opened, so switching files keeps undo history and
-  unsaved edits.
+  Monaco `ITextModel` per absolute path. `openPaths` in `App.tsx` is the tab
+  order and `activePath` the visible one. A model lives until its tab is
+  closed or a different folder is opened, so switching tabs keeps undo
+  history and unsaved edits. Closing a dirty tab asks first.
 - Dirty tracking compares the model's `getAlternativeVersionId()` against the
   id recorded at load or save. React reads it via `useSyncExternalStore`.
 - The file tree (`components/FileTree.tsx`) loads directory contents lazily on
   expand and holds them in component state. Refresh Folder bumps a `key` on
   the tree to throw all of that away.
 - Settings persist in `localStorage` under the `hypertext.` prefix through
-  `lib/storage.ts`: `theme` and `lastFolder`.
+  `lib/storage.ts`: `theme`, `lastFolder`, and `sidebar` (visible/hidden).
 
 There is no file watcher. External changes are not detected until Refresh, and
 a file changed on disk will be overwritten on Save.
 
-## Window
+## Window and layout
 
-macOS uses `titleBarStyle: 'hiddenInset'`, so there is no title bar. The
-sidebar starts with an empty 38px drag strip (`.sidebar-drag`, shown only
-under the `.is-mac` class) that sits behind the traffic lights, and the folder
-name is its own full-width row below that, allowed to wrap. Other platforms
-get a normal title bar and no strip.
+macOS uses `titleBarStyle: 'hiddenInset'`, so there is no native title bar.
+`TitleBar.tsx` draws a full-width 38px strip with the folder name centered in
+a pill; the strip is the drag region. Below it the sidebar and the editor are
+inset panels with rounded corners and a gap, on a window background
+(`--bg-app`) computed from the theme's darkest chrome color. The editor panel
+clips to its rounded corners, so Monaco runs with `fixedOverflowWidgets` to
+keep hover and suggest widgets from being cut off. The status bar is flush
+along the bottom. `⌘B` removes the sidebar column entirely (`.sidebar-hidden`
+on the app root).

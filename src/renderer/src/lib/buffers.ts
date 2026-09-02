@@ -45,6 +45,15 @@ export class BufferStore {
     this.emit()
   }
 
+  /** Drop the model for `path`. The next open reads the file from disk again. */
+  close(path: string): void {
+    this.subscriptions.get(path)?.dispose()
+    this.subscriptions.delete(path)
+    this.savedVersions.delete(path)
+    this.get(path)?.dispose()
+    this.emit()
+  }
+
   disposeAll(): void {
     for (const subscription of this.subscriptions.values()) subscription.dispose()
     for (const path of this.savedVersions.keys()) this.get(path)?.dispose()
