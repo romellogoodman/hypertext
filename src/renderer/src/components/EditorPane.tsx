@@ -1,0 +1,60 @@
+import { useEffect, useRef } from 'react'
+import * as monaco from 'monaco-editor'
+
+interface Props {
+  model: monaco.editor.ITextModel | null
+}
+
+// A single Monaco editor instance that lives for the life of the app. Files
+// are swapped in by changing the model; scroll and cursor positions are saved
+// per model so returning to a file lands where you left it.
+export function EditorPane({ model }: Props): React.JSX.Element {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
+  const viewStates = useRef(new Map<string, monaco.editor.ICodeEditorViewState | null>())
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const editor = monaco.editor.create(container, {
+      model: null,
+      automaticLayout: true,
+      fontFamily: '"SF Mono", Menlo, Monaco, "JetBrains Mono", "Fira Code", Consolas, monospace',
+      fontSize: 13,
+      lineHeight: 20,
+      fontLigatures: true,
+      tabSize: 2,
+      minimap: { enabled: true, renderCharacters: false },
+      scrollBeyondLastLine: false,
+      smoothScrolling: true,
+      cursorBlinking: 'smooth',
+      cursorSmoothCaretAnimation: 'on',
+      renderLineHighlight: 'line',
+      padding: { top: 12, bottom: 12 },
+      bracketPairColorization: { enabled: true },
+      guides: { bracketPairs: 'active' }
+    })
+    editorRef.current = editor
+    return () => {
+      editor.dispose()
+      editorRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    const editor = editorRef.current
+    if (!editor) return
+    const previous = editor.getModel()
+    if (previous && !previous.isDisposed()) {
+      viewStates.current.set(previous.uri.toString(), editor.saveViewState())
+    }
+    editor.setModel(model)
+    if (model) {
+      const saved = viewStates.current.get(model.uri.toString())
+      if (saved) editor.restoreViewState(saved)
+      editor.focus()
+    }
+  }, [model])
+
+  return <div ref={containerRef} className="editor" />
+}

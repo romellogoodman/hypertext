@@ -1,0 +1,70 @@
+import * as monaco from 'monaco-editor'
+
+// One Monaco text model per opened file, keyed by absolute path. Models keep
+// their own undo stack and content, so switching files never loses edits.
+// "Dirty" is tracked by comparing the model's alternative version id against
+// the id recorded at the last load or save. That makes undoing back to the
+// saved state count as clean, and it is O(1) per keystroke.
+
+type Listener = () => void
+
+export class BufferStore {
+  private savedVersions = new Map<string, number>()
+  private subscriptions = new Map<string, monaco.IDisposable>()
+  private listeners = new Set<Listener>()
+
+  get(path: string): monaco.editor.ITextModel | null {
+    return monaco.editor.getModel(monaco.Uri.file(path))
+  }
+
+  /** Create a model for `path` with `content`, or return the existing one. */
+  open(path: string, content: string): monaco.editor.ITextModel {
+    const existing = this.get(path)
+    if (existing) return existing
+    const model = monaco.editor.createModel(content, undefined, monaco.Uri.file(path))
+    this.savedVersions.set(path, model.getAlternativeVersionId())
+    this.subscriptions.set(
+      path,
+      model.onDidChangeContent(() => this.emit())
+    )
+    return model
+  }
+
+  isDirty(path: string): boolean {
+    const model = this.get(path)
+    return model !== null && this.savedVersions.get(path) !== model.getAlternativeVersionId()
+  }
+
+  dirtyPaths(): string[] {
+    return [...this.savedVersions.keys()].filter((path) => this.isDirty(path))
+  }
+
+  markSaved(path: string): void {
+    const model = this.get(path)
+    if (model) this.savedVersions.set(path, model.getAlternativeVersionId())
+    this.emit()
+  }
+
+  disposeAll(): void {
+    for (const subscription of this.subscriptions.values()) subscription.dispose()
+    for (const path of this.savedVersions.keys()) this.get(path)?.dispose()
+    this.subscriptions.clear()
+    this.savedVersions.clear()
+    this.emit()
+  }
+
+  // The two members below are arrow functions so they can be handed straight
+  // to React's useSyncExternalStore without binding.
+
+  subscribe = (listener: Listener): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  /** Stable string snapshot of the dirty set, newline separated and sorted. */
+  dirtyKey = (): string => this.dirtyPaths().sort().join('\n')
+
+  private emit(): void {
+    for (const listener of this.listeners) listener()
+  }
+}
