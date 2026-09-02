@@ -2,15 +2,16 @@
 
 ## Commands
 
-| Command             | What it does                                                 |
-| ------------------- | ------------------------------------------------------------ |
-| `npm run dev`       | Vite dev server with HMR plus an Electron window             |
-| `npm run build`     | Typecheck (both tsconfigs) then production build into `out/` |
-| `npm start`         | Launch the last production build (`electron-vite preview`)   |
-| `npm run typecheck` | `tsc --noEmit` for node and web tsconfigs                    |
-| `npm run lint`      | ESLint (TypeScript, React, hooks, prettier)                  |
-| `npm run format`    | Prettier over the repo                                       |
-| `npm run build:mac` | Package a `.dmg`/`.app` with electron-builder into `dist/`   |
+| Command               | What it does                                                 |
+| --------------------- | ------------------------------------------------------------ |
+| `npm run dev`         | Vite dev server with HMR plus an Electron window             |
+| `npm run build`       | Typecheck (both tsconfigs) then production build into `out/` |
+| `npm start`           | Launch the last production build (`electron-vite preview`)   |
+| `npm run typecheck`   | `tsc --noEmit` for node and web tsconfigs                    |
+| `npm run lint`        | ESLint (TypeScript, React, hooks, prettier)                  |
+| `npm run format`      | Prettier over the repo                                       |
+| `npm run build:mac`   | Package a `.dmg`/`.app` with electron-builder into `dist/`   |
+| `npm run install:mac` | `build:mac`, then replace `/Applications/hypertext.app`      |
 
 Open a folder from the command line with `electron . <dir>` or, after
 `npm run build`, `npx electron out/main/index.js <dir>`.
