@@ -3,7 +3,13 @@ import * as monaco from 'monaco-editor'
 import type { DirEntry } from '@shared/types'
 import { COMMANDS, type CommandId } from '@shared/commands'
 import { buildSearchRegex, replacementFor, type SearchMatch } from '@shared/search'
-import { loadEditorRuntime, languageDisplayName, type EditorRuntime } from './lib/monaco'
+import {
+  DEFAULT_THEME,
+  THEMES,
+  loadEditorRuntime,
+  languageDisplayName,
+  type EditorRuntime
+} from './lib/monaco'
 import { applyChromeTheme } from './lib/chrome'
 import { BufferStore } from './lib/buffers'
 import { loadSetting, saveSetting } from './lib/storage'
@@ -39,7 +45,6 @@ import { CommandBar, type PaletteCommand } from './components/CommandBar'
 import { EmptyState } from './components/EmptyState'
 import { ShortcutsSheet } from './components/ShortcutsSheet'
 
-const DEFAULT_THEME = 'github-dark'
 const buffers = new BufferStore()
 
 function errorMessage(error: unknown): string {
@@ -128,13 +133,23 @@ export default function App(): React.JSX.Element {
     [layout.activeGroup]
   )
 
-  // Apply the theme to Monaco and to the surrounding chrome.
+  // Apply the theme to Monaco and to the surrounding chrome. Themes load on
+  // demand, so this waits for the bridge before recoloring.
   useEffect(() => {
     if (!runtime) return
-    const id = runtime.themes.some((theme) => theme.id === themeId) ? themeId : DEFAULT_THEME
-    monaco.editor.setTheme(id)
-    applyChromeTheme(runtime.highlighter.getTheme(id))
-    saveSetting('theme', id)
+    const id = THEMES.some((theme) => theme.id === themeId) ? themeId : DEFAULT_THEME
+    let cancelled = false
+    runtime.bridge.useTheme(id).then(
+      () => {
+        if (cancelled) return
+        applyChromeTheme(runtime.highlighter.getTheme(id))
+        saveSetting('theme', id)
+      },
+      (error) => setNotice(`Theme failed to load: ${errorMessage(error)}`)
+    )
+    return () => {
+      cancelled = true
+    }
   }, [runtime, themeId])
 
   useEffect(() => {
@@ -301,13 +316,12 @@ export default function App(): React.JSX.Element {
 
   const openFile = useCallback(
     async (path: string, groupId?: string) => {
-      if (!runtime) return
       setNotice(null)
       if (!(await ensureBuffer(path))) return
       setLayout((current) => openInGroup(current, groupId ?? current.activeGroup, path))
       setRecent((list) => [path, ...list.filter((candidate) => candidate !== path)].slice(0, 50))
     },
-    [runtime, ensureBuffer]
+    [ensureBuffer]
   )
 
   const revealMatch = useCallback(
@@ -425,17 +439,18 @@ export default function App(): React.JSX.Element {
     [openFolder, openFile]
   )
 
-  // Open what we were launched with, or the last folder. Runs once the
-  // editor runtime is ready; the ref guards the dev double-mount.
+  // Open what we were launched with, or the last folder, without waiting for
+  // Monaco's runtime: the tree needs neither Monaco nor Shiki. The ref guards
+  // the dev double-mount.
   const bootedRef = useRef(false)
   useEffect(() => {
-    if (!runtime || bootedRef.current) return
+    if (bootedRef.current) return
     bootedRef.current = true
     window.api.getInitialPath().then((initial) => {
       const target = initial ?? loadSetting('lastFolder')
       if (target) void openPath(target)
     })
-  }, [runtime, openPath])
+  }, [openPath])
 
   useEffect(() => window.api.onOpenPath((path) => void openPath(path)), [openPath])
 
@@ -938,8 +953,6 @@ export default function App(): React.JSX.Element {
         <main className="main">
           {fatal ? (
             <EmptyState title="The editor failed to load" detail={fatal} />
-          ) : !runtime ? (
-            <EmptyState title="Loading editor…" />
           ) : (
             <>
               <div className="layout">
@@ -1012,7 +1025,7 @@ export default function App(): React.JSX.Element {
           }
           git={git}
           themeId={themeId}
-          themes={runtime?.themes ?? []}
+          themes={THEMES}
           onThemeChange={setThemeId}
         />
         {sheetOpen && <ShortcutsSheet onClose={() => setSheetOpen(false)} />}

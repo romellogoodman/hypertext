@@ -4,8 +4,15 @@ import jsonWorker from 'monaco-editor/languages/features/json/json.worker.js?wor
 import cssWorker from 'monaco-editor/languages/features/css/css.worker.js?worker'
 import htmlWorker from 'monaco-editor/languages/features/html/html.worker.js?worker'
 import tsWorker from 'monaco-editor/languages/features/typescript/ts.worker.js?worker'
-import { createHighlighter, bundledThemesInfo, type BundledLanguage, type Highlighter } from 'shiki'
-import { shikiToMonaco } from '@shikijs/monaco'
+import {
+  createHighlighter,
+  bundledLanguagesInfo,
+  bundledThemesInfo,
+  type BundledLanguage,
+  type Highlighter
+} from 'shiki'
+import { ShikiMonacoBridge } from './shikiMonaco'
+import { loadSetting } from './storage'
 
 // Monaco runs language services in web workers. Vite bundles each `?worker`
 // import into its own file, and Monaco asks for one by label. The specifiers
@@ -33,11 +40,12 @@ self.MonacoEnvironment = {
   }
 }
 
-// Grammars loaded at startup. Shiki tokenizes with real TextMate grammars, so
-// this list decides which file types get VS Code quality highlighting. Any
+// Grammars Shiki may load. Each is registered with Monaco as a lazy tokens
+// provider, so a grammar loads the first time a file of that language opens
+// (4 to 36 ms each) instead of all of them at boot (about 400 ms). Any
 // language Monaco knows but this list omits falls back to Monaco's own
 // simpler tokenizer; anything neither knows is plain text.
-const SHIKI_LANGUAGES: BundledLanguage[] = [
+export const SHIKI_LANGUAGES: BundledLanguage[] = [
   'javascript',
   'typescript',
   'jsx',
@@ -155,50 +163,75 @@ export interface ThemeInfo {
   type: 'light' | 'dark'
 }
 
+/** Every bundled theme, from metadata; nothing is loaded until selected. */
+export const THEMES: ThemeInfo[] = bundledThemesInfo.map((theme) => ({
+  id: theme.id,
+  name: theme.displayName,
+  type: theme.type
+}))
+
+export const DEFAULT_THEME = 'github-dark'
+
 export interface EditorRuntime {
   highlighter: Highlighter
-  themes: ThemeInfo[]
+  bridge: ShikiMonacoBridge
 }
 
 let runtime: Promise<EditorRuntime> | null = null
 
 /**
- * One-time editor setup: register extra languages, load every bundled theme
- * plus the grammars above into Shiki, and hand Shiki's tokenizer and themes to
- * Monaco. Safe to call repeatedly; the work happens once.
+ * One-time editor setup: the Shiki highlighter with the saved theme and no
+ * grammars, plus the bridge that loads grammars and themes on demand. Safe to
+ * call repeatedly; the work happens once.
  */
 export function loadEditorRuntime(): Promise<EditorRuntime> {
   if (!runtime) {
     runtime = (async () => {
-      for (const { language, configuration } of EXTRA_LANGUAGES) {
-        monaco.languages.register(language)
-        monaco.languages.setLanguageConfiguration(language.id, configuration)
-      }
-
-      // Without a project to resolve imports against, semantic checks would
-      // paint every import red. Syntax errors are still reported.
-      for (const defaults of [
-        monaco.typescript.typescriptDefaults,
-        monaco.typescript.javascriptDefaults
-      ]) {
-        defaults.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: false })
-      }
-
-      const highlighter = await createHighlighter({
-        themes: bundledThemesInfo.map((theme) => theme.id),
-        langs: SHIKI_LANGUAGES
-      })
-      shikiToMonaco(highlighter, monaco)
-
-      const themes: ThemeInfo[] = bundledThemesInfo.map((theme) => ({
-        id: theme.id,
-        name: theme.displayName,
-        type: theme.type
-      }))
-      return { highlighter, themes }
+      const saved = loadSetting('theme')
+      const theme =
+        THEMES.some((candidate) => candidate.id === saved) && saved ? saved : DEFAULT_THEME
+      const highlighter = await createHighlighter({ themes: [theme], langs: [] })
+      const bridge = new ShikiMonacoBridge(highlighter, monaco)
+      await bridge.useTheme(theme)
+      return { highlighter, bridge }
     })()
   }
   return runtime
+}
+
+// Runs at import time, before any model exists, so every file gets the right
+// language id and every supported language already has a lazy Shiki
+// provider registered ahead of Monaco's own Monarch one.
+for (const { language, configuration } of EXTRA_LANGUAGES) {
+  monaco.languages.register(language)
+  monaco.languages.setLanguageConfiguration(language.id, configuration)
+}
+
+// Without a project to resolve imports against, semantic checks would paint
+// every import red. Syntax errors are still reported.
+for (const defaults of [
+  monaco.typescript.typescriptDefaults,
+  monaco.typescript.javascriptDefaults
+]) {
+  defaults.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: false })
+}
+
+{
+  const monacoIds = new Set(monaco.languages.getLanguages().map((language) => language.id))
+  for (const info of bundledLanguagesInfo) {
+    const lang = info.id as BundledLanguage
+    if (!SHIKI_LANGUAGES.includes(lang)) continue
+    for (const id of [info.id, ...(info.aliases ?? [])]) {
+      if (!monacoIds.has(id)) continue
+      monaco.languages.registerTokensProviderFactory(id, {
+        create: async () => {
+          const { bridge } = await loadEditorRuntime()
+          await bridge.loadLanguage(lang)
+          return bridge.tokensProvider(lang)
+        }
+      })
+    }
+  }
 }
 
 /** Human name for a Monaco language id, e.g. "typescript" becomes "TypeScript". */

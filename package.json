@@ -26,7 +26,6 @@
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
-    "@shikijs/monaco": "^4.4.3",
     "fuzzysort": "^4.0.2",
     "ignore": "^7.0.8",
     "monaco-editor": "^0.56.0",

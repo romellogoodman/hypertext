@@ -36,7 +36,8 @@ Read the relevant doc before working in an area:
 - `agent_docs/architecture.md`: IPC flow, workspace events, paths from the
   OS, files changing on disk, context menu, search, security boundary,
   renderer state (buffers, split layout, tree, command bar), window chrome.
-- `agent_docs/editor_and_themes.md`: Monaco, Shiki, adding languages/themes.
+- `agent_docs/editor_and_themes.md`: Monaco, the lazy Shiki bridge, adding
+  languages and themes.
 - `agent_docs/building_and_running.md`: commands, smoke test, gotchas hit.
 
 ## Verifying changes

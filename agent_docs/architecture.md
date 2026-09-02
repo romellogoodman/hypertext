@@ -170,6 +170,11 @@ with a handful of `useState` hooks rather than a store.
   when empty), `:` line number, `>` commands. The command list is the shared
   app commands plus Monaco's `getSupportedActions()` captured at open time
   (reading the editor ref during render is a lint error).
+- Boot does not wait for the editor runtime. Monaco itself is a static import
+  and models can be created immediately, so the initial folder and its
+  remembered tabs open while Shiki's highlighter is still loading; colors
+  arrive when the lazy tokens provider resolves. Only the theme effect and the
+  command palette's editor actions need `runtime`.
 - Settings persist in `localStorage` under the `hypertext.` prefix through
   `lib/storage.ts`: `theme`, `lastFolder`, `sidebar` (visible/hidden), and
   `layout:<root>` per folder.

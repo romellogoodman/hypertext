@@ -125,6 +125,9 @@ machine; numbers move 5 to 10 percent between runs.
   `:not([hidden])` or a more specific class.
 - Electron menu accelerators can use `/` (`CmdOrCtrl+Shift+/` is the cheat
   sheet). `CmdOrCtrl+/` would shadow Monaco's toggle-comment.
+- electron-vite leaves the renderer unminified unless `build.minify` is set
+  in `electron.vite.config.ts`. Minified, the assets drop from 37 MB to
+  24 MB and boot gets faster by tens of milliseconds of parse.
 - The Content-Security-Policy in `src/renderer/index.html` must allow
   `'wasm-unsafe-eval'` (Shiki), `worker-src 'self' blob:` (Monaco workers) and
   `font-src data:` (Monaco's codicon font). Tighten it and highlighting

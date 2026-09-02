@@ -26,19 +26,25 @@ resolve imports against; syntax errors still show.
 ## Highlighting comes from Shiki, not Monaco
 
 Monaco's built-in tokenizers (Monarch) are approximations. hypertext instead
-loads real TextMate grammars through Shiki and hands them to Monaco with
-`shikiToMonaco` from `@shikijs/monaco`. That call:
+loads real TextMate grammars through Shiki and feeds them to Monaco through
+`lib/shikiMonaco.ts`, a small adapter derived from `@shikijs/monaco` (MIT)
+that loads on demand:
 
-- defines a Monaco theme for every theme Shiki has loaded,
-- replaces `monaco.editor.setTheme` with a version that also switches Shiki,
-- registers a tokens provider for every language that is loaded in Shiki
-  **and** registered in Monaco (matched by id, aliases count).
+- At import time, `lib/monaco.ts` registers a lazy tokens-provider factory
+  (`monaco.languages.registerTokensProviderFactory`) for every Monaco
+  language id that maps to a grammar in `SHIKI_LANGUAGES`. Registering before
+  any model exists is what lets it replace Monaco's own Monarch factory.
+- The first time a file of that language opens, the factory awaits the
+  runtime, `highlighter.loadLanguage(id)` (4 to 36 ms per grammar), and
+  returns the provider. Nothing loads at boot; loading all 34 grammars up
+  front used to cost about 400 ms of main thread and 15 to 35 MB of heap.
+- `createHighlighter` starts with the saved theme only and no grammars.
+  `ShikiMonacoBridge.useTheme(id)` loads a theme when it is first selected,
+  defines it in Monaco, and rebuilds the color-to-scope map the tokenizer
+  uses. The picker lists themes from `bundledThemesInfo` metadata.
 
-Both lists are fixed at startup. `SHIKI_LANGUAGES` decides which grammars
-load; every bundled theme loads. Anything loaded later would not be wired to
-Monaco, and calling `shikiToMonaco` twice re-wraps `setTheme`, so do not lazy
-load. To support another language, add it to `SHIKI_LANGUAGES`. If Monaco does
-not know the language id, also add an entry to `EXTRA_LANGUAGES` with file
+To support another language, add it to `SHIKI_LANGUAGES`. If Monaco does not
+know the language id, also add an entry to `EXTRA_LANGUAGES` with file
 extensions and a language configuration (brackets, comments).
 
 `.tsx` and `.jsx` are deliberately registered as their own languages (`tsx`,
@@ -46,7 +52,10 @@ extensions and a language configuration (brackets, comments).
 because Shiki's TypeScript grammar does not understand JSX.
 
 Shiki uses its WASM Oniguruma engine, inlined as base64. That is why the CSP in
-`src/renderer/index.html` includes `'wasm-unsafe-eval'`.
+`src/renderer/index.html` includes `'wasm-unsafe-eval'`. The JavaScript regex
+engine was measured and rejected: it saves the 24 ms WASM instantiation but
+tokenizes TypeScript at half the speed and long lines six to eight times
+slower.
 
 ## Themes
 
@@ -56,7 +65,8 @@ light/dark. The chosen id is stored in localStorage as `hypertext.theme`.
 
 Changing the theme does two things (see the theme effect in `App.tsx`):
 
-1. `monaco.editor.setTheme(id)` for the editor.
+1. `runtime.bridge.useTheme(id)`, which loads the theme if needed and calls
+   `monaco.editor.setTheme(id)`.
 2. `applyChromeTheme(theme)` in `lib/chrome.ts`, which reads the VS Code
    workbench colors from the theme (`sideBar.background`,
    `list.activeSelectionBackground`, `statusBar.background`, ...) and writes
