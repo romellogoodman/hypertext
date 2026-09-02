@@ -38,12 +38,26 @@ export interface GitState {
 export type WorkspaceEvent =
   | { type: 'index'; root: string; files: string[] }
   | { type: 'changed'; root: string; dirs: string[] }
+  | { type: 'files-changed'; root: string; paths: string[] }
   | { type: 'git'; root: string; state: GitState }
+
+export type PathKind = 'directory' | 'file'
+
+/** What to do about a save when the file changed on disk since it was loaded. */
+export type OverwriteChoice = 'overwrite' | 'reload' | 'cancel'
 
 /** The bridge the preload script exposes as `window.api`. */
 export interface HypertextApi {
-  /** Folder passed on the command line (`hypertext <dir>`), if any. */
-  getInitialFolder(): Promise<string | null>
+  /** Path passed on the command line or handed over by the OS before the window existed. */
+  getInitialPath(): Promise<string | null>
+  /** Whether a path is a directory, a file, or missing. */
+  inspectPath(path: string): Promise<PathKind | null>
+  /** Absolute path of a File dropped onto the window. */
+  pathForFile(file: File): string
+  /** Paths the OS asks us to open while running (Dock drops, Open With). */
+  onOpenPath(callback: (path: string) => void): () => void
+  /** Synchronous native dialog for saving over a file that changed on disk. */
+  confirmOverwrite(name: string): OverwriteChoice
   /** Open a folder. With no argument, shows the native picker. Returns null if cancelled. */
   openFolder(path?: string): Promise<OpenFolderResult | null>
   readDir(path: string): Promise<DirEntry[]>

@@ -484,6 +484,15 @@ kbd {
   text-overflow: ellipsis;
 }
 
+.tab-warning {
+  flex: none;
+  color: var(--git-modified);
+}
+
+.tab.conflict .tab-name {
+  color: var(--git-modified);
+}
+
 .tab-hint {
   color: var(--fg-muted);
   font-size: 11px;

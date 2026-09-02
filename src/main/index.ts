@@ -43,16 +43,17 @@ function createWindow(): void {
   }
 }
 
-// `hypertext <dir>` opens that folder on launch. Positional arguments start
-// with the app path when running unpackaged (`electron . <dir>`); switches
-// such as --inspect can appear anywhere, so they are dropped before slicing.
-function folderFromArgv(): string | null {
+// `hypertext <dir or file>` opens that path on launch. Positional arguments
+// start with the app path when running unpackaged (`electron . <dir>`);
+// switches such as --inspect can appear anywhere, so they are dropped first.
+function pathFromArgv(): string | null {
   const positional = process.argv.slice(1).filter((arg) => !arg.startsWith('-'))
   if (!app.isPackaged) positional.shift()
   for (const arg of positional) {
     const candidate = resolve(arg)
     try {
-      if (statSync(candidate).isDirectory()) return candidate
+      statSync(candidate)
+      return candidate
     } catch {
       // Not a path we can open. Try the next argument.
     }
@@ -60,8 +61,36 @@ function folderFromArgv(): string | null {
   return null
 }
 
+// macOS hands us paths through `open-file` (Dock drops, Finder's Open With).
+// Before the window exists they are held here and picked up at boot.
+let pendingPath: string | null = null
+
+app.on('open-file', (event, filePath) => {
+  event.preventDefault()
+  const win = BrowserWindow.getAllWindows()[0]
+  if (win) {
+    win.webContents.send('open-path', filePath)
+    win.focus()
+  } else {
+    pendingPath = filePath
+  }
+})
+
+function kindOf(target: string): 'directory' | 'file' | null {
+  try {
+    return statSync(target).isDirectory() ? 'directory' : 'file'
+  } catch {
+    return null
+  }
+}
+
 function registerIpc(): void {
-  ipcMain.handle('initial-folder', () => folderFromArgv())
+  ipcMain.handle('initial-path', () => {
+    const path = pendingPath ?? pathFromArgv()
+    pendingPath = null
+    return path
+  })
+  ipcMain.handle('inspect-path', (_event, target: string) => kindOf(target))
 
   ipcMain.handle('open-folder', async (event, requested?: string) => {
     let dir = requested
@@ -88,6 +117,22 @@ function registerIpc(): void {
   ipcMain.handle('write-file', (_event, file: string, content: string) =>
     store.writeFile(file, content)
   )
+
+  ipcMain.on('confirm-overwrite', (event, name: string) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.MessageBoxSyncOptions = {
+      type: 'warning',
+      buttons: ['Overwrite', 'Reload from Disk', 'Cancel'],
+      defaultId: 2,
+      cancelId: 2,
+      message: `${name} has changed on disk since you opened it.`,
+      detail: 'Overwrite keeps your edits and replaces the file. Reload discards your edits.'
+    }
+    const choice = win
+      ? dialog.showMessageBoxSync(win, options)
+      : dialog.showMessageBoxSync(options)
+    event.returnValue = (['overwrite', 'reload', 'cancel'] as const)[choice]
+  })
 
   // Synchronous on purpose: it is called from `beforeunload`, which cannot await.
   ipcMain.on('confirm-discard', (event, count: number) => {

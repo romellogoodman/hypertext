@@ -22,9 +22,19 @@ nsis:
 mac:
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    - NSDocumentsFolderUsageDescription: hypertext opens folders you choose so you can edit the files in them.
-    - NSDownloadsFolderUsageDescription: hypertext opens folders you choose so you can edit the files in them.
-    - NSDesktopFolderUsageDescription: hypertext opens folders you choose so you can edit the files in them.
+    # Lets folders and text files be dropped on the Dock icon and offered in Open With.
+    CFBundleDocumentTypes:
+      - CFBundleTypeName: Folder
+        CFBundleTypeRole: Editor
+        LSHandlerRank: Alternate
+        LSItemContentTypes: [public.folder]
+      - CFBundleTypeName: Text
+        CFBundleTypeRole: Editor
+        LSHandlerRank: Alternate
+        LSItemContentTypes: [public.text, public.source-code, public.plain-text, public.data]
+    NSDocumentsFolderUsageDescription: hypertext opens folders you choose so you can edit the files in them.
+    NSDownloadsFolderUsageDescription: hypertext opens folders you choose so you can edit the files in them.
+    NSDesktopFolderUsageDescription: hypertext opens folders you choose so you can edit the files in them.
   notarize: false
 dmg:
   artifactName: ${name}-${version}.${ext}

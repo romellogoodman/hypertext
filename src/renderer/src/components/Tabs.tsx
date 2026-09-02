@@ -5,6 +5,7 @@ interface Props {
   paths: string[]
   activePath: string | null
   dirty: Set<string>
+  conflicts: Set<string>
   onSelect: (path: string) => void
   onClose: (path: string) => void
 }
@@ -18,6 +19,7 @@ export function Tabs({
   paths,
   activePath,
   dirty,
+  conflicts,
   onSelect,
   onClose
 }: Props): React.JSX.Element | null {
@@ -42,7 +44,10 @@ export function Tabs({
         const name = basename(path)
         const active = path === activePath
         const isDirty = dirty.has(path)
-        const className = ['tab', active && 'active', isDirty && 'dirty'].filter(Boolean).join(' ')
+        const conflict = conflicts.has(path)
+        const className = ['tab', active && 'active', isDirty && 'dirty', conflict && 'conflict']
+          .filter(Boolean)
+          .join(' ')
         return (
           <div
             key={path}
@@ -51,7 +56,12 @@ export function Tabs({
             aria-selected={active}
             tabIndex={active ? 0 : -1}
             className={className}
-            title={path}
+            title={
+              conflict
+                ? `${path}
+Changed on disk since you opened it`
+                : path
+            }
             onClick={() => onSelect(path)}
             onAuxClick={(event) => {
               if (event.button === 1) onClose(path)
@@ -63,6 +73,24 @@ export function Tabs({
             <span className="tab-name">{name}</span>
             {(nameCounts.get(name) ?? 0) > 1 && (
               <span className="tab-hint">{parentName(path)}</span>
+            )}
+            {conflict && (
+              <svg
+                className="tab-warning"
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+                aria-label="Changed on disk"
+              >
+                <path
+                  d="M8 2.5l6 11H2z M8 6.5v3.5 M8 12v.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              </svg>
             )}
             <button
               type="button"

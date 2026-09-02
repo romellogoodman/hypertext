@@ -183,6 +183,52 @@ try {
     if (onDisk !== 'before after') throw new Error(`file on disk is ${JSON.stringify(onDisk)}`)
   })
 
+  await step('reloads a clean buffer when its file changes on disk', async () => {
+    const target = path.join(folder, 'smoke-edit.txt')
+    fs.writeFileSync(target, 'changed outside')
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('.view-lines')
+          ?.textContent?.replace(/\u00a0/g, ' ')
+          .includes('changed outside'),
+      null,
+      { timeout: 10_000 }
+    )
+    if (await page.locator('.tab.active.conflict').count())
+      throw new Error('clean reload was flagged as a conflict')
+  })
+
+  await step('flags a dirty buffer when its file changes on disk, then recovers', async () => {
+    const target = path.join(folder, 'smoke-edit.txt')
+    await page.locator('.monaco-editor .view-lines').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' local')
+    await page.waitForSelector('.tab.active.dirty', { timeout: 5_000 })
+    fs.writeFileSync(target, 'changed outside twice')
+    await page.waitForSelector('.tab.active.conflict', { timeout: 10_000 })
+    await page.waitForFunction(
+      () => document.querySelector('.statusbar .path')?.textContent?.includes('Changed on disk'),
+      null,
+      { timeout: 5_000 }
+    )
+    await shot('04a-conflict')
+    // Undo the local edit so the buffer is clean, then an outside change reloads it.
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+    await page.waitForFunction(() => !document.querySelector('.tab.active.dirty'), null, {
+      timeout: 5_000
+    })
+    fs.writeFileSync(target, 'changed outside thrice')
+    await page.waitForFunction(
+      () => document.querySelector('.view-lines')?.textContent?.includes('thrice'),
+      null,
+      { timeout: 10_000 }
+    )
+    await page.waitForFunction(() => !document.querySelector('.tab.conflict'), null, {
+      timeout: 5_000
+    })
+  })
+
   await step('shows git status in the tree and the branch in the status bar', async () => {
     if (!fs.existsSync(path.join(folder, '.git'))) return
     await page.waitForFunction(
@@ -302,6 +348,26 @@ try {
       null,
       { timeout: 5_000 }
     )
+  })
+
+  await step('opens a file handed over by the OS (Dock drop, Open With)', async () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-other-'))
+    const file = path.join(other, 'hello.md')
+    fs.writeFileSync(file, '# hello from elsewhere\n')
+    await app.evaluate(({ app: electronApp }, target) => {
+      electronApp.emit('open-file', { preventDefault() {} }, target)
+    }, file)
+    await page.waitForFunction(
+      (name) => document.querySelector('.title-pill')?.textContent === name,
+      path.basename(other),
+      { timeout: 10_000 }
+    )
+    await page.waitForFunction(
+      () => document.querySelector('.tab.active .tab-name')?.textContent === 'hello.md',
+      null,
+      { timeout: 10_000 }
+    )
+    fs.rmSync(other, { recursive: true, force: true })
   })
 
   await step('renderer logged no errors', async () => {

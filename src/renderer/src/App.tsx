@@ -6,7 +6,7 @@ import { loadEditorRuntime, languageDisplayName, type EditorRuntime } from './li
 import { applyChromeTheme } from './lib/chrome'
 import { BufferStore } from './lib/buffers'
 import { loadSetting, saveSetting } from './lib/storage'
-import { basename } from './lib/paths'
+import { basename, dirname, isInside } from './lib/paths'
 import { hasPrimaryModifier } from './lib/keys'
 import { GitDecorations, NO_GIT } from './lib/git'
 import { WorkspaceContext, toRelative } from './lib/workspaceContext'
@@ -67,6 +67,11 @@ export default function App(): React.JSX.Element {
 
   const dirtyKey = useSyncExternalStore(buffers.subscribe, buffers.dirtyKey)
   const dirty = useMemo(() => new Set(dirtyKey ? dirtyKey.split('\n') : []), [dirtyKey])
+  const conflictKey = useSyncExternalStore(buffers.subscribe, buffers.conflictKey)
+  const conflicts = useMemo(
+    () => new Set(conflictKey ? conflictKey.split('\n') : []),
+    [conflictKey]
+  )
   const activeModel = activePath ? buffers.get(activePath) : null
 
   // Apply the theme to Monaco and to the surrounding chrome.
@@ -110,17 +115,13 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
-  // Boot Monaco and Shiki once, then open the folder from the command line or
-  // the last one used. The cancelled flag keeps React's development
-  // double-mount from opening it twice.
+  // Boot Monaco and Shiki once. Opening the initial path happens in a
+  // separate effect below, once openPath exists.
   useEffect(() => {
     let cancelled = false
     loadEditorRuntime().then(
-      async (loaded) => {
-        if (cancelled) return
-        setRuntime(loaded)
-        const initial = (await window.api.getInitialFolder()) ?? loadSetting('lastFolder')
-        if (initial) void openFolder(initial)
+      (loaded) => {
+        if (!cancelled) setRuntime(loaded)
       },
       (error) => {
         if (!cancelled) setFatal(errorMessage(error))
@@ -129,7 +130,7 @@ export default function App(): React.JSX.Element {
     return () => {
       cancelled = true
     }
-  }, [openFolder])
+  }, [])
 
   // Index, watcher, and git updates pushed from main.
   useEffect(
@@ -140,7 +141,7 @@ export default function App(): React.JSX.Element {
           setFiles(event.files)
         } else if (event.type === 'git') {
           setGit(new GitDecorations(event.state))
-        } else {
+        } else if (event.type === 'changed') {
           setDirVersions((previous) => {
             const next = new Map(previous)
             for (const dir of event.dirs) next.set(dir, (next.get(dir) ?? 0) + 1)
@@ -183,6 +184,81 @@ export default function App(): React.JSX.Element {
     [runtime]
   )
 
+  // A path from the OS, the command line, or a drop: folders open as the
+  // root; files open as a tab, switching folders first if they live elsewhere.
+  const openPath = useCallback(
+    async (path: string) => {
+      const kind = await window.api.inspectPath(path)
+      if (kind === 'directory') {
+        await openFolder(path)
+      } else if (kind === 'file') {
+        if (!isInside(rootRef.current, path)) {
+          await openFolder(dirname(path))
+          if (rootRef.current !== dirname(path)) return
+        }
+        await openFile(path)
+      } else {
+        setNotice(`Can't open ${basename(path)}: it does not exist`)
+      }
+    },
+    [openFolder, openFile]
+  )
+
+  // Open what we were launched with, or the last folder. Runs once the
+  // editor runtime is ready; the ref guards the dev double-mount.
+  const bootedRef = useRef(false)
+  useEffect(() => {
+    if (!runtime || bootedRef.current) return
+    bootedRef.current = true
+    window.api.getInitialPath().then((initial) => {
+      const target = initial ?? loadSetting('lastFolder')
+      if (target) void openPath(target)
+    })
+  }, [runtime, openPath])
+
+  useEffect(() => window.api.onOpenPath((path) => void openPath(path)), [openPath])
+
+  // Dropping a file or folder anywhere on the window opens it. Capture phase,
+  // so Monaco's own text-drop handling does not swallow file drops.
+  useEffect(() => {
+    const onDragOver = (event: DragEvent): void => {
+      if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+    }
+    const onDrop = (event: DragEvent): void => {
+      const file = event.dataTransfer?.files[0]
+      if (!file) return
+      event.preventDefault()
+      event.stopPropagation()
+      void openPath(window.api.pathForFile(file))
+    }
+    document.addEventListener('dragover', onDragOver, true)
+    document.addEventListener('drop', onDrop, true)
+    return () => {
+      document.removeEventListener('dragover', onDragOver, true)
+      document.removeEventListener('drop', onDrop, true)
+    }
+  }, [openPath])
+
+  // Files changed on disk: reload clean buffers silently, flag dirty ones.
+  useEffect(
+    () =>
+      window.api.onWorkspaceEvent((event) => {
+        if (event.type !== 'files-changed' || event.root !== rootRef.current) return
+        for (const path of event.paths) {
+          if (!buffers.get(path)) continue
+          window.api.readFile(path).then(
+            (content) => {
+              if (content === buffers.savedTextOf(path)) return
+              if (buffers.isDirty(path)) buffers.markConflict(path)
+              else buffers.replaceFromDisk(path, content)
+            },
+            () => buffers.markConflict(path)
+          )
+        }
+      }),
+    []
+  )
+
   const closeTab = useCallback(
     (path: string) => {
       if (buffers.isDirty(path) && !window.api.confirmDiscard(1)) return
@@ -212,6 +288,18 @@ export default function App(): React.JSX.Element {
   const saveActive = useCallback(async () => {
     const model = activePath ? buffers.get(activePath) : null
     if (!activePath || !model) return
+    if (buffers.hasConflict(activePath)) {
+      const choice = window.api.confirmOverwrite(basename(activePath))
+      if (choice === 'cancel') return
+      if (choice === 'reload') {
+        try {
+          buffers.replaceFromDisk(activePath, await window.api.readFile(activePath))
+        } catch (error) {
+          setNotice(`Reload failed: ${errorMessage(error)}`)
+        }
+        return
+      }
+    }
     try {
       await window.api.writeFile(activePath, model.getValue())
       buffers.markSaved(activePath)
@@ -391,6 +479,7 @@ export default function App(): React.JSX.Element {
                 paths={openPaths}
                 activePath={activePath}
                 dirty={dirty}
+                conflicts={conflicts}
                 onSelect={setActivePath}
                 onClose={closeTab}
               />
@@ -425,7 +514,12 @@ export default function App(): React.JSX.Element {
           activePath={activePath}
           isDirty={activePath !== null && dirty.has(activePath)}
           language={activeModel ? languageDisplayName(activeModel.getLanguageId()) : null}
-          notice={notice}
+          notice={
+            notice ??
+            (activePath && conflicts.has(activePath)
+              ? 'Changed on disk. Save to choose overwrite or reload.'
+              : null)
+          }
           git={git}
           themeId={themeId}
           themes={runtime?.themes ?? []}

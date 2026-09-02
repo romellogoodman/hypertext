@@ -22,6 +22,7 @@ export class Workspace {
   private watcher: FSWatcher | null = null
   private isRepo = false
   private pendingDirs = new Set<string>()
+  private pendingFiles = new Set<string>()
   private pendingIndex = false
   private flushTimer: NodeJS.Timeout | null = null
   private gitRunning = false
@@ -51,6 +52,7 @@ export class Workspace {
     if (this.flushTimer) clearTimeout(this.flushTimer)
     this.flushTimer = null
     this.pendingDirs.clear()
+    this.pendingFiles.clear()
     this.pendingIndex = false
     const watcher = this.watcher
     this.watcher = null
@@ -105,6 +107,7 @@ export class Workspace {
         this.pendingDirs.add(path.dirname(changed))
         this.pendingIndex = true
       }
+      if (event === 'change' || event === 'unlink') this.pendingFiles.add(changed)
     }
     if (this.flushTimer) clearTimeout(this.flushTimer)
     this.flushTimer = setTimeout(() => void this.flush(), DEBOUNCE_MS)
@@ -115,10 +118,13 @@ export class Workspace {
     if (!root) return
     this.flushTimer = null
     const dirs = [...this.pendingDirs]
+    const files = [...this.pendingFiles]
     const reindex = this.pendingIndex
     this.pendingDirs.clear()
+    this.pendingFiles.clear()
     this.pendingIndex = false
     if (dirs.length) this.emit({ type: 'changed', root, dirs })
+    if (files.length) this.emit({ type: 'files-changed', root, paths: files })
     if (reindex) await this.publishIndex()
     await this.refreshGit()
   }
