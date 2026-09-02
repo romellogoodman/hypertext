@@ -1,7 +1,7 @@
 import { BrowserWindow, Menu, clipboard, shell, type MenuItemConstructorOptions } from 'electron'
 import { spawn } from 'child_process'
 import path from 'path'
-import type { ContextAction, ContextTarget } from '../shared/types'
+import type { ContextAction, ContextTarget, TabAction, TabTarget } from '../shared/types'
 import { getRoot } from './fs'
 
 // Native right-click menu for the file tree. Items main can finish on its
@@ -72,6 +72,40 @@ export function showContextMenu(win: BrowserWindow, target: ContextTarget): void
         label: 'Delete',
         ...shortcut('CmdOrCtrl+Backspace'),
         click: () => send('delete', target.path)
+      }
+    )
+  }
+  Menu.buildFromTemplate(template).popup({ window: win })
+}
+
+/** Right-click on a tab. Closing variants go back to the renderer, which owns the groups. */
+export function showTabMenu(win: BrowserWindow, target: TabTarget): void {
+  const send = (action: TabAction['action']): void =>
+    win.webContents.send('tab-action', {
+      action,
+      path: target.path,
+      groupId: target.groupId
+    } satisfies TabAction)
+  const isFile = !target.path.startsWith('untitled:')
+  const root = getRoot()
+  const template: MenuItemConstructorOptions[] = [
+    { label: 'Close', click: () => send('close') },
+    { label: 'Close Others', click: () => send('close-others') },
+    { label: 'Close to the Right', click: () => send('close-right') },
+    { label: 'Close All', click: () => send('close-all') }
+  ]
+  if (isFile) {
+    template.push(
+      { type: 'separator' },
+      {
+        label: process.platform === 'darwin' ? 'Reveal in Finder' : 'Reveal in File Manager',
+        click: () => shell.showItemInFolder(target.path)
+      },
+      { label: 'Copy Path', click: () => clipboard.writeText(target.path) },
+      {
+        label: 'Copy Relative Path',
+        click: () =>
+          clipboard.writeText(root ? path.relative(root, target.path) || '.' : target.path)
       }
     )
   }

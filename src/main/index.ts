@@ -8,7 +8,8 @@ import { installMenu } from './menu'
 import * as store from './fs'
 import { log } from './log'
 import { Workspace } from './workspace'
-import { showContextMenu } from './contextMenu'
+import { showContextMenu, showTabMenu } from './contextMenu'
+import { addRecent, loadRecent } from './recent'
 import {
   cancelSearch,
   replaceInFiles,
@@ -196,6 +197,22 @@ function registerIpc(): void {
     const win = BrowserWindow.fromWebContents(event.sender)
     if (win) showContextMenu(win, target)
   })
+  ipcMain.on('show-tab-menu', (event, target) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (win) showTabMenu(win, target)
+  })
+  ipcMain.handle('open-file-dialog', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (process.env.HYPERTEXT_AUTO_CONFIRM && process.env.HYPERTEXT_OPEN_FILE_PATH) {
+      return store.allowPath(process.env.HYPERTEXT_OPEN_FILE_PATH)
+    }
+    const options: Electron.OpenDialogOptions = { properties: ['openFile'] }
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return null
+    return store.allowPath(result.filePaths[0])
+  })
 
   ipcMain.handle('initial-path', () => {
     const path = pendingPath ?? pathFromArgv()
@@ -219,6 +236,7 @@ function registerIpc(): void {
     }
     const root = store.setRoot(dir)
     const entries = await store.readDir(root)
+    void addRecent(root).then(installMenu)
     // The index, watcher and git status follow as workspace events.
     workspace.open(root).catch((error) => log('workspace', error))
     return { root, entries }
@@ -269,8 +287,9 @@ function registerIpc(): void {
 if (process.env.HYPERTEXT_USER_DATA)
   app.setPath('userData', resolve(process.env.HYPERTEXT_USER_DATA))
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   electronApp.setAppUserModelId('com.romellogoodman.hypertext')
+  await loadRecent()
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)

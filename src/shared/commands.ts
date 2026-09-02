@@ -5,6 +5,7 @@
 export type CommandId =
   | 'new-untitled'
   | 'open-folder'
+  | 'open-file'
   | 'save'
   | 'save-as'
   | 'refresh'
@@ -42,6 +43,13 @@ export interface Command {
 export const COMMANDS: readonly Command[] = [
   { id: 'new-untitled', label: 'New File', accelerator: 'CmdOrCtrl+N', menu: 'file', group: 1 },
   { id: 'open-folder', label: 'Open Folder…', accelerator: 'CmdOrCtrl+O', menu: 'file', group: 1 },
+  {
+    id: 'open-file',
+    label: 'Open File…',
+    accelerator: 'CmdOrCtrl+Shift+O',
+    menu: 'file',
+    group: 1
+  },
   { id: 'save', label: 'Save', accelerator: 'CmdOrCtrl+S', menu: 'file', group: 1 },
   { id: 'save-as', label: 'Save As…', accelerator: 'Shift+CmdOrCtrl+S', menu: 'file', group: 1 },
   {

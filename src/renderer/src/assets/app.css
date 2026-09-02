@@ -3,7 +3,7 @@
 :root {
   --sidebar-width: 240px;
   --titlebar-height: 38px;
-  --statusbar-height: 24px;
+  --statusbar-height: 28px;
   --tabs-height: 35px;
   --panel-gap: 8px;
   --panel-radius: 8px;
@@ -247,6 +247,7 @@ kbd {
 /* Sidebar */
 
 .sidebar {
+  position: relative;
   grid-row: 2;
   grid-column: 1;
   display: flex;
@@ -650,7 +651,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 10px;
+  padding: 0 12px;
   background: var(--bg-status);
   color: var(--fg-status);
   font-size: 11.5px;
@@ -1258,4 +1259,21 @@ kbd {
 .resizing-y * {
   cursor: row-resize !important;
   user-select: none;
+}
+
+/* Sidebar resize handle on its right edge */
+
+.sidebar-sash {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  z-index: 6;
+  cursor: col-resize;
+}
+
+.sidebar-sash:hover,
+.resizing-x .sidebar-sash {
+  background: linear-gradient(to right, transparent 4px, var(--accent) 4px);
 }

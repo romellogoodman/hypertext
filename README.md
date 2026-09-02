@@ -45,24 +45,25 @@ search across files, and git status. No extensions.
 
 ## Using it
 
-| Action                   | How                                                        |
-| ------------------------ | ---------------------------------------------------------- |
-| Open a folder            | `⌘O` or `hypertext <dir>`                                  |
-| New file                 | `⌘N`. It stays in memory until `⌘S` asks where to save it  |
-| Save, Save As            | `⌘S`, `⇧⌘S`                                                |
-| Open a file              | Click it in the sidebar, or `⌘P` and type part of its name |
-| Go to line               | `⌘P`, then `:` and the number                              |
-| Run a command            | `⇧⌘P`, or `⌘P` and `>`                                     |
-| Search in files          | `⇧⌘F`. `⇧⌘E` returns to the tree                           |
-| New file, rename, delete | Right-click in the tree                                    |
-| Reveal, copy path        | `⌥⌘R`, `⌥⌘C` on the active file                            |
-| Switch tabs              | Click a tab, `⌘1` to `⌘9`, or `⇧⌘]` and `⇧⌘[`              |
-| Split panes              | Drag a tab to an edge, or `⌘\` right and `⌥⌘\` down        |
-| Move between panes       | `⌥⌘←` `⌥⌘→` `⌥⌘↑` `⌥⌘↓`                                    |
-| Close a tab              | `⌘W`, the ×, or middle-click. `⇧⌘T` reopens it             |
-| Toggle sidebar           | `⌘B`                                                       |
-| Switch theme             | The picker at the bottom right                             |
-| Refresh tree             | Automatic. `⌘⇧R` forces it                                 |
+| Action                      | How                                                                                                               |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Open a folder               | `⌘O`, File > Open Recent, or `hypertext <dir>`                                                                    |
+| Open one file from anywhere | `⇧⌘O`                                                                                                             |
+| New file                    | `⌘N`. It stays in memory until `⌘S` asks where to save it                                                         |
+| Save, Save As               | `⌘S`, `⇧⌘S`                                                                                                       |
+| Open a file                 | Click it in the sidebar, or `⌘P` and type part of its name                                                        |
+| Go to line                  | `⌘P`, then `:` and the number                                                                                     |
+| Run a command               | `⇧⌘P`, or `⌘P` and `>`                                                                                            |
+| Search in files             | `⇧⌘F`. `⇧⌘E` returns to the tree                                                                                  |
+| New file, rename, delete    | Right-click in the tree                                                                                           |
+| Reveal, copy path           | `⌥⌘R`, `⌥⌘C` on the active file                                                                                   |
+| Switch tabs                 | Click a tab, `⌘1` to `⌘9`, or `⇧⌘]` and `⇧⌘[`                                                                     |
+| Split panes                 | Drag a tab to an edge, or `⌘\` right and `⌥⌘\` down                                                               |
+| Move between panes          | `⌥⌘←` `⌥⌘→` `⌥⌘↑` `⌥⌘↓`                                                                                           |
+| Close a tab                 | `⌘W`, the ×, or middle-click. `⇧⌘T` reopens it. Right-click a tab for Close Others, Close to the Right, Close All |
+| Toggle or resize sidebar    | `⌘B`; drag its right edge                                                                                         |
+| Switch theme                | The picker at the bottom right                                                                                    |
+| Refresh tree                | Automatic. `⌘⇧R` forces it                                                                                        |
 
 Closing a tab with unsaved changes asks first. Opening a different folder
 switches to that folder's remembered tabs and panes.

@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { ContextAction, HypertextApi, MenuAction, WorkspaceEvent } from '../shared/types'
+import type {
+  ContextAction,
+  HypertextApi,
+  MenuAction,
+  TabAction,
+  WorkspaceEvent
+} from '../shared/types'
 import type { SearchDone, SearchFileResult } from '../shared/search'
 
 const api: HypertextApi = {
@@ -38,6 +44,13 @@ const api: HypertextApi = {
   replaceInFiles: (request) => ipcRenderer.invoke('replace-in-files', request),
   confirmReplace: (matches, files) => ipcRenderer.sendSync('confirm-replace', matches, files),
   showContextMenu: (target) => ipcRenderer.send('show-context-menu', target),
+  showTabMenu: (target) => ipcRenderer.send('show-tab-menu', target),
+  onTabAction: (callback) => {
+    const listener = (_event: unknown, action: TabAction): void => callback(action)
+    ipcRenderer.on('tab-action', listener)
+    return () => ipcRenderer.removeListener('tab-action', listener)
+  },
+  openFileDialog: () => ipcRenderer.invoke('open-file-dialog'),
   onContextAction: (callback) => {
     const listener = (_event: unknown, action: ContextAction): void => callback(action)
     ipcRenderer.on('context-action', listener)

@@ -39,7 +39,7 @@ const page = await app.firstWindow()
   never sees or changes the real last folder, theme, or layouts.
 - `HYPERTEXT_AUTO_CONFIRM=1` makes every native confirmation dialog answer
   yes (delete, replace all). `HYPERTEXT_SAVE_AS_PATH` answers the Save As
-  dialog with that path. Playwright cannot drive native dialogs at all, so
+  dialog and `HYPERTEXT_OPEN_FILE_PATH` the Open File dialog with that path. Playwright cannot drive native dialogs at all, so
   these hooks exist only for automation and are read only in main.
 - On CI (`CI` set) the smoke adds `--no-sandbox`; GitHub's Ubuntu images
   block Chromium's sandbox, and the app runs under `xvfb-run`.
@@ -55,6 +55,9 @@ const page = await app.firstWindow()
   `app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('save').click())`.
   This is more reliable than synthesizing keyboard shortcuts, which the OS
   menu may or may not intercept.
+- **Tab menu choices** are injected the same way with `tab-action`
+  (`{ action: 'close-others', path, groupId }`); the group id is the
+  `data-group` attribute on `.editor-group`.
 - **Context menu choices** cannot be clicked either (native). Send the
   message main would have sent: `webContents.send('context-action', { action: 'new-file', path })`
   from `app.evaluate(({ BrowserWindow }, payload) => ...)`.

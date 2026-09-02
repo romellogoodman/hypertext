@@ -89,6 +89,7 @@ export default function App(): React.JSX.Element {
   const [notice, setNotice] = useState<string | null>(null)
   const [themeId, setThemeId] = useState(() => loadSetting('theme') ?? DEFAULT_THEME)
   const [sidebarVisible, setSidebarVisible] = useState(() => loadSetting('sidebar') !== 'hidden')
+  const [sidebarWidth, setSidebarWidth] = useState(() => Number(loadSetting('sidebarWidth')) || 240)
   const [files, setFiles] = useState<string[]>([])
   const [bar, setBar] = useState<BarSession | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -155,6 +156,14 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     saveSetting('sidebar', sidebarVisible ? 'visible' : 'hidden')
   }, [sidebarVisible])
+
+  useEffect(() => {
+    saveSetting('sidebarWidth', String(sidebarWidth))
+  }, [sidebarWidth])
+
+  const resizeSidebar = useCallback((width: number) => {
+    setSidebarWidth(Math.round(Math.max(160, Math.min(640, width))))
+  }, [])
 
   // Remember the split layout and open tabs per folder.
   useEffect(() => {
@@ -486,6 +495,51 @@ export default function App(): React.JSX.Element {
     [layout]
   )
 
+  // Close several tabs in one group, asking once about unsaved buffers that
+  // no other group still shows.
+  const closeTabs = useCallback(
+    (paths: string[], groupId: string) => {
+      const lastHolders = paths.filter((path) => groupsHolding(layout, path).length <= 1)
+      const dirtyCount = lastHolders.filter((path) => buffers.isDirty(path)).length
+      if (dirtyCount > 0 && !window.api.confirmDiscard(dirtyCount)) return
+      let next = layout
+      for (const path of paths) next = closeInGroup(next, groupId, path)
+      setLayout(next)
+      for (const path of lastHolders) buffers.close(path)
+      setClosedTabs((stack) =>
+        [...stack.filter((c) => !lastHolders.includes(c)), ...lastHolders].slice(-20)
+      )
+    },
+    [layout]
+  )
+
+  useEffect(
+    () =>
+      window.api.onTabAction(({ action, path, groupId }) => {
+        const group = layout.groups[groupId]
+        if (!group) return
+        const index = group.paths.indexOf(path)
+        switch (action) {
+          case 'close':
+            closeTab(path, groupId)
+            break
+          case 'close-others':
+            closeTabs(
+              group.paths.filter((candidate) => candidate !== path),
+              groupId
+            )
+            break
+          case 'close-right':
+            closeTabs(group.paths.slice(index + 1), groupId)
+            break
+          case 'close-all':
+            closeTabs([...group.paths], groupId)
+            break
+        }
+      }),
+    [layout, closeTab, closeTabs]
+  )
+
   const cycleTab = useCallback(
     (delta: 1 | -1) => {
       const group = layout.groups[layout.activeGroup]
@@ -809,6 +863,11 @@ export default function App(): React.JSX.Element {
         case 'open-folder':
           void openFolder()
           break
+        case 'open-file':
+          void window.api.openFileDialog().then((path) => {
+            if (path) void openFile(path)
+          })
+          break
         case 'save-as':
           if (activePath) void saveAs(activePath)
           break
@@ -976,7 +1035,10 @@ export default function App(): React.JSX.Element {
 
   return (
     <WorkspaceContext.Provider value={workspace}>
-      <div className={appClass}>
+      <div
+        className={appClass}
+        style={{ '--sidebar-width': `${sidebarWidth}px` } as React.CSSProperties}
+      >
         <header className="titlebar">
           <CommandBar
             root={root}
@@ -993,6 +1055,7 @@ export default function App(): React.JSX.Element {
         {sidebarVisible && root && (
           <Sidebar
             root={root}
+            onResize={resizeSidebar}
             view={sidebarView}
             onViewChange={setSidebarView}
             searchRef={searchRef}

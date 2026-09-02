@@ -109,6 +109,20 @@ trashes (or offers a permanent delete where no Trash exists), and the renderer
 closes affected tabs. `HYPERTEXT_AUTO_CONFIRM=1` makes every native
 confirmation answer yes; only the smoke test sets it.
 
+## Tabs, recent folders, Open File
+
+Right-click on a tab calls `show-tab-menu`; `showTabMenu` in
+`src/main/contextMenu.ts` builds Close, Close Others, Close to the Right,
+Close All (sent back as `tab-action`, handled by `closeTabs` in `App.tsx`,
+which asks once about unsaved buffers no other group shows) plus Reveal and
+Copy Path, which finish in main. `src/main/recent.ts` keeps the last ten
+folders in `userData/recent-folders.json`; `open-folder` adds to it and
+rebuilds the menu, whose File > Open Recent submenu sends `open-path`.
+Open File (`open-file-dialog`) shows the native picker and records the
+choice with `allowPath`, so a file outside the root opens as a tab without
+switching folders. The sidebar's right edge is a sash; its width is
+`hypertext.sidebarWidth` in localStorage and a CSS variable on the app root.
+
 ## Search
 
 `src/shared/search.ts` builds the regex (escaping, whole word via Unicode

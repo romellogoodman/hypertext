@@ -76,7 +76,8 @@ const app = await electron.launch({
     HYPERTEXT_USER_DATA: userData,
     HYPERTEXT_AUTO_CONFIRM: '1',
     // Save As cannot show its native dialog under Playwright; this answers it.
-    HYPERTEXT_SAVE_AS_PATH: path.join(folder, 'untitled-saved.txt')
+    HYPERTEXT_SAVE_AS_PATH: path.join(folder, 'untitled-saved.txt'),
+    HYPERTEXT_OPEN_FILE_PATH: path.join(folder, 'docs', 'README.md')
   },
   timeout: 30_000
 })
@@ -239,6 +240,61 @@ try {
     )
     if (fs.existsSync(path.join(folder, 'renamed.md')))
       throw new Error('renamed.md is still on disk')
+  })
+
+  await step('resizes the sidebar by dragging its edge', async () => {
+    const before = (await page.locator('.sidebar').boundingBox()).width
+    const sash = await page.locator('.sidebar-sash').boundingBox()
+    await page.mouse.move(sash.x + sash.width / 2, sash.y + 200)
+    await page.mouse.down()
+    await page.mouse.move(sash.x + 120, sash.y + 200, { steps: 6 })
+    await page.mouse.up()
+    const after = (await page.locator('.sidebar').boundingBox()).width
+    if (after < before + 80) throw new Error(`sidebar did not grow: ${before} -> ${after}`)
+    const saved = await page.evaluate(() => localStorage.getItem('hypertext.sidebarWidth'))
+    if (!saved) throw new Error('sidebar width was not remembered')
+  })
+
+  await step(
+    'closes other tabs from the tab menu and lists the folder in Open Recent',
+    async () => {
+      const groupId = await page.evaluate(() =>
+        document.querySelector('.editor-group.active')?.getAttribute('data-group')
+      )
+      await clickNode('script.py')
+      await page.waitForFunction(() => document.querySelectorAll('.tab').length >= 2, null, {
+        timeout: 5_000
+      })
+      // Keep index.ts active, which later steps drag between groups.
+      await page.locator('.tab[title$="index.ts"]').click()
+      const activeTitle = await page.locator('.tab.active').getAttribute('title')
+      await app.evaluate(
+        ({ BrowserWindow }, payload) => {
+          BrowserWindow.getAllWindows()[0].webContents.send('tab-action', payload)
+        },
+        { action: 'close-others', path: activeTitle.split('\n')[0], groupId }
+      )
+      await page.waitForFunction(() => document.querySelectorAll('.tab').length === 1, null, {
+        timeout: 5_000
+      })
+      const recent = await app.evaluate(({ Menu }) =>
+        Menu.getApplicationMenu()
+          .getMenuItemById('open-recent')
+          .submenu.items.map((item) => item.label)
+      )
+      if (!recent.some((label) => label.endsWith(path.basename(folder)))) {
+        throw new Error(`Open Recent shows ${recent.join(', ')}`)
+      }
+    }
+  )
+
+  await step('opens a single file from anywhere with Open File', async () => {
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('open-file').click())
+    await page.waitForFunction(
+      () => document.querySelector('.tab.active .tab-name')?.textContent === 'README.md',
+      null,
+      { timeout: 10_000 }
+    )
   })
 
   await step('creates an untitled file with New File and saves it with a name', async () => {

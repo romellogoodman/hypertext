@@ -54,6 +54,18 @@ export interface ContextTarget {
   isRoot: boolean
 }
 
+/** A right-clicked tab. */
+export interface TabTarget {
+  path: string
+  groupId: string
+}
+
+export interface TabAction {
+  action: 'close' | 'close-others' | 'close-right' | 'close-all'
+  path: string
+  groupId: string
+}
+
 /** Context-menu choices that the renderer has to act on (the rest main handles). */
 export interface ContextAction {
   action: 'new-file' | 'new-folder' | 'rename' | 'delete' | 'find-in-folder'
@@ -103,6 +115,10 @@ export interface HypertextApi {
   }): Promise<number>
   confirmReplace(matches: number, files: number): boolean
   showContextMenu(target: ContextTarget): void
+  showTabMenu(target: TabTarget): void
+  onTabAction(callback: (action: TabAction) => void): () => void
+  /** Native open dialog for a single file anywhere. Null if cancelled. */
+  openFileDialog(): Promise<string | null>
   onContextAction(callback: (action: ContextAction) => void): () => void
   /** Synchronous native dialog. True means the user chose to discard unsaved changes. */
   confirmDiscard(count: number): boolean

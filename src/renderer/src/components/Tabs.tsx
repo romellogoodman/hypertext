@@ -134,6 +134,10 @@ export function Tabs({
             }}
             onDragEnd={onDragEnd}
             onClick={() => onSelect(path)}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              window.api.showTabMenu({ path, groupId })
+            }}
             onAuxClick={(event) => {
               if (event.button === 1) onClose(path)
             }}

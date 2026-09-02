@@ -9,6 +9,7 @@ export type SidebarView = 'explorer' | 'search'
 
 interface Props {
   root: string
+  onResize: (width: number) => void
   view: SidebarView
   onViewChange: (view: SidebarView) => void
   entries: DirEntry[]
@@ -25,6 +26,7 @@ interface Props {
 // switching back to the tree.
 export function Sidebar({
   root,
+  onResize,
   view,
   onViewChange,
   entries,
@@ -36,8 +38,32 @@ export function Sidebar({
   onOpenMatch,
   onReplaceAll
 }: Props): React.JSX.Element {
+  function startResize(event: React.PointerEvent<HTMLDivElement>): void {
+    const aside = event.currentTarget.parentElement
+    if (!aside) return
+    event.preventDefault()
+    const startWidth = aside.getBoundingClientRect().width
+    const origin = event.clientX
+    document.body.classList.add('resizing-x')
+    const move = (moveEvent: PointerEvent): void =>
+      onResize(startWidth + (moveEvent.clientX - origin))
+    const stop = (): void => {
+      document.body.classList.remove('resizing-x')
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+  }
+
   return (
     <aside className="sidebar">
+      <div
+        className="sidebar-sash"
+        role="separator"
+        aria-orientation="vertical"
+        onPointerDown={startResize}
+      />
       <div className="sidebar-switch" role="tablist" aria-label="Sidebar view">
         <button
           type="button"

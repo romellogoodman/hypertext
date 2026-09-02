@@ -1,10 +1,34 @@
 import { BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import { COMMANDS, type Command, type CommandId, type MenuName } from '../shared/commands'
+import { clearRecent, recentFolders } from './recent'
 
 function sendToRenderer(id: CommandId): void {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
   win?.webContents.send('menu-action', id)
+}
+
+function sendOpenPath(target: string): void {
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  win?.webContents.send('open-path', target)
+}
+
+/** File > Open Recent, rebuilt whenever the list changes. */
+function recentSubmenu(): MenuItemConstructorOptions {
+  const folders = recentFolders()
+  const items: MenuItemConstructorOptions[] = folders.map((folder) => ({
+    label: folder.replace(/^\/Users\/[^/]+/, '~'),
+    click: () => sendOpenPath(folder)
+  }))
+  if (items.length) items.push({ type: 'separator' })
+  items.push({
+    label: 'Clear Recent',
+    enabled: folders.length > 0,
+    click: () => {
+      void clearRecent().then(installMenu)
+    }
+  })
+  return { id: 'open-recent', label: 'Open Recent', submenu: items }
 }
 
 function item(command: Command): MenuItemConstructorOptions {
@@ -28,6 +52,13 @@ function commandItems(menu: MenuName): MenuItemConstructorOptions[] {
   return items
 }
 
+function withRecentAfterOpenFolder(
+  items: MenuItemConstructorOptions[]
+): MenuItemConstructorOptions[] {
+  const at = items.findIndex((item) => item.id === 'open-folder')
+  return at < 0 ? items : [...items.slice(0, at + 1), recentSubmenu(), ...items.slice(at + 1)]
+}
+
 // Every editor command is a menu item so its shortcut is a real OS
 // accelerator. The renderer just reacts to the command id.
 export function installMenu(): void {
@@ -37,7 +68,7 @@ export function installMenu(): void {
     {
       label: 'File',
       submenu: [
-        ...commandItems('file'),
+        ...withRecentAfterOpenFolder(commandItems('file')),
         { type: 'separator' },
         isMac ? { role: 'close', accelerator: 'Shift+CmdOrCtrl+W' } : { role: 'quit' }
       ]
