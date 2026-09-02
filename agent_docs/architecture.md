@@ -24,11 +24,12 @@ side agrees on. It must stay free of runtime imports.
 `confirmDiscard` is the one synchronous call (`ipcRenderer.sendSync`). It backs
 the `beforeunload` guard in `App.tsx`, which cannot await.
 
-The app menu (`src/main/menu.ts`) is the only way "Open Folder" and "Save" are
-triggered, including their keyboard shortcuts. Menu clicks send a
+The app menu (`src/main/menu.ts`) is the only way "Open Folder", "Save" and
+"Refresh Folder" are triggered, including their keyboard shortcuts. The
+sidebar itself has no buttons. Menu clicks send a
 `menu-action` message to the renderer, which `App.tsx` subscribes to through
 `window.api.onMenuAction`. Menu items carry stable `id`s (`open-folder`,
-`save`) so `scripts/smoke.mjs` can click them.
+`save`, `refresh`) so `scripts/smoke.mjs` can click them.
 
 ## Security boundary
 
@@ -52,8 +53,8 @@ with a handful of `useState` hooks rather than a store.
 - Dirty tracking compares the model's `getAlternativeVersionId()` against the
   id recorded at load or save. React reads it via `useSyncExternalStore`.
 - The file tree (`components/FileTree.tsx`) loads directory contents lazily on
-  expand and holds them in component state. The Refresh button bumps a `key`
-  on the tree to throw all of that away.
+  expand and holds them in component state. Refresh Folder bumps a `key` on
+  the tree to throw all of that away.
 - Settings persist in `localStorage` under the `hypertext.` prefix through
   `lib/storage.ts`: `theme` and `lastFolder`.
 
@@ -62,6 +63,8 @@ a file changed on disk will be overwritten on Save.
 
 ## Window
 
-macOS uses `titleBarStyle: 'hiddenInset'`, so the sidebar header doubles as
-the drag region and leaves 80px on the left for the traffic lights (`.is-mac`
-class on the app root). Other platforms get a normal title bar.
+macOS uses `titleBarStyle: 'hiddenInset'`, so there is no title bar. The
+sidebar starts with an empty 38px drag strip (`.sidebar-drag`, shown only
+under the `.is-mac` class) that sits behind the traffic lights, and the folder
+name is its own full-width row below that, allowed to wrap. Other platforms
+get a normal title bar and no strip.

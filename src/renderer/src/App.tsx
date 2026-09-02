@@ -128,14 +128,15 @@ export default function App(): React.JSX.Element {
     }
   }, [activePath])
 
-  // App menu (File > Open Folder…, File > Save) and their shortcuts.
+  // App menu (File > Open Folder…, Save, Refresh Folder) and their shortcuts.
   useEffect(
     () =>
       window.api.onMenuAction((action) => {
         if (action === 'open-folder') void openFolder()
         if (action === 'save') void saveActive()
+        if (action === 'refresh') void refresh()
       }),
-    [openFolder, saveActive]
+    [openFolder, saveActive, refresh]
   )
 
   // Refuse to close the window over unsaved changes unless the user confirms.
@@ -160,8 +161,6 @@ export default function App(): React.JSX.Element {
         activePath={activePath}
         dirty={dirty}
         onOpenFile={(path) => void openFile(path)}
-        onOpenFolder={() => void openFolder()}
-        onRefresh={() => void refresh()}
       />
       <main className="main">
         {fatal ? (

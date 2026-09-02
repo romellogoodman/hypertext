@@ -24,7 +24,7 @@ export function EditorPane({ model }: Props): React.JSX.Element {
       lineHeight: 20,
       fontLigatures: true,
       tabSize: 2,
-      minimap: { enabled: true, renderCharacters: false },
+      minimap: { enabled: false },
       scrollBeyondLastLine: false,
       smoothScrolling: true,
       cursorBlinking: 'smooth',

@@ -21,7 +21,12 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm run build
+      - name: Build
+        run: npm run build
+        env:
+          # The renderer bundle (Monaco plus Shiki grammars) exceeds Node's
+          # default heap on the 7 GB runner.
+          NODE_OPTIONS: --max-old-space-size=4096
       - name: Smoke test the built app
         run: xvfb-run -a npm run smoke
       - uses: actions/upload-artifact@v4

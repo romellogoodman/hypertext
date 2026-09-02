@@ -118,7 +118,7 @@ try {
   await step('marks a file dirty after typing, then saves it', async () => {
     const target = path.join(folder, 'smoke-edit.txt')
     fs.writeFileSync(target, 'before')
-    await page.locator('.icon-button[title="Refresh"]').click()
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('refresh').click())
     await clickNode('smoke-edit.txt')
     await page.waitForFunction(
       () => document.querySelector('.view-lines')?.textContent?.includes('before'),

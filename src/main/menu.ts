@@ -14,6 +14,7 @@ export function installMenu(): void {
       label: 'File',
       submenu: [
         {
+          id: 'open-folder',
           label: 'Open Folder…',
           accelerator: 'CmdOrCtrl+O',
           click: () => sendToRenderer('open-folder')
@@ -23,6 +24,13 @@ export function installMenu(): void {
           label: 'Save',
           accelerator: 'CmdOrCtrl+S',
           click: () => sendToRenderer('save')
+        },
+        { type: 'separator' },
+        {
+          id: 'refresh',
+          label: 'Refresh Folder',
+          accelerator: 'CmdOrCtrl+Shift+R',
+          click: () => sendToRenderer('refresh')
         },
         { type: 'separator' },
         isMac ? { role: 'close' } : { role: 'quit' }

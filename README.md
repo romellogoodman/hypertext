@@ -7,8 +7,8 @@ sixty VS Code themes. Nothing else.
 ## What you get
 
 - **Folder tree** in the left sidebar, lazily loaded, dotfiles included.
-- **Monaco editor**: find and replace, multi-cursor, minimap, bracket
-  colorization, folding, everything VS Code's editor does out of the box.
+- **Monaco editor**: find and replace, multi-cursor, bracket colorization,
+  folding, everything VS Code's editor does out of the box.
 - **Real syntax highlighting** from TextMate grammars via Shiki, for
   JavaScript, TypeScript, JSX/TSX, JSON, HTML, CSS/SCSS/Less, Markdown, MDX,
   Python, Rust, Go, YAML, TOML, shell, SQL, Java, C, C++, C#, Ruby, PHP, XML,
@@ -22,13 +22,13 @@ sixty VS Code themes. Nothing else.
 
 ## Using it
 
-| Action        | How                                         |
-| ------------- | ------------------------------------------- |
-| Open a folder | `⌘O`, the folder icon, or `hypertext <dir>` |
-| Open a file   | Click it in the sidebar                     |
-| Save          | `⌘S`                                        |
-| Switch theme  | The picker at the bottom right              |
-| Refresh tree  | The refresh icon in the sidebar header      |
+| Action        | How                            |
+| ------------- | ------------------------------ |
+| Open a folder | `⌘O` or `hypertext <dir>`      |
+| Open a file   | Click it in the sidebar        |
+| Save          | `⌘S`                           |
+| Switch theme  | The picker at the bottom right |
+| Refresh tree  | `⌘⇧R` (File > Refresh Folder)  |
 
 Switching between files keeps each file's edits and undo history until you
 open a different folder.
