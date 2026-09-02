@@ -124,10 +124,23 @@ with an error; the renderer shows the message in the status bar.
 with a handful of `useState` hooks rather than a store.
 
 - Open files live in a `BufferStore` (`src/renderer/src/lib/buffers.ts`), one
-  Monaco `ITextModel` per absolute path. `openPaths` in `App.tsx` is the tab
-  order and `activePath` the visible one. A model lives until its tab is
-  closed or a different folder is opened, so switching tabs keeps undo
-  history and unsaved edits. Closing a dirty tab asks first.
+  Monaco `ITextModel` per absolute path, shared by every editor group that
+  shows the file. A model lives until no group holds it or a different
+  folder is opened, so switching tabs keeps undo history and unsaved edits.
+  Closing the last tab of a dirty file asks first.
+- The editor area is a split tree (`lib/layout.ts`): leaves are groups with
+  a tab list and active tab; inner nodes split children in a row or column
+  with fractional sizes. `layout` in `App.tsx` replaces the old flat tab
+  list; `activeGroup` is where commands act and where new files open.
+  `LayoutView.tsx` renders the tree with sashes, `EditorGroup.tsx` renders
+  one group: its `Tabs`, its own `EditorPane` (one Monaco per group, tracked
+  in `editorsRef`), and while a tab is dragged, a drop overlay. Dropping on
+  an edge band calls `splitGroup`, the middle calls `moveTab`, the tab strip
+  calls `moveTab` with an index. A group closes when its last tab leaves.
+  Focus moves between groups by measuring `[data-group]` rectangles on
+  screen. The layout is saved per folder (`hypertext.layout:<root>` in
+  localStorage, relative paths) and restored on open, dropping files that no
+  longer read.
 - Dirty tracking compares the model's `getAlternativeVersionId()` against the
   id recorded at load or save. React reads it via `useSyncExternalStore`.
 - The file tree (`components/FileTree.tsx`) loads directory contents lazily on

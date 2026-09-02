@@ -92,6 +92,12 @@ because of `sips` and `iconutil`. In development the Dock icon is set from
 - `git rev-parse --show-toplevel` resolves symlinks; on macOS `/var/...`
   becomes `/private/var/...`. Compare real paths or every temp folder looks
   like a non-repo.
+- HTML5 drag and drop works under Playwright's `page.dragAndDrop` in
+  Electron; the smoke test uses it for tab drops. The drop overlay only
+  exists while `dragging` state is set (from the tab's `dragstart`), so the
+  target selector is the always-present `.editor-group .editor` beneath it.
+- A tree mapper that recurses into its own replacement node loops forever:
+  `mapNode` in `lib/layout.ts` is post-order for that reason.
 - Playwright locators are strict: once the sidebar had two `.sidebar-body`
   elements (tree and search), `locator('.sidebar-body')` threw. Use
   `:not([hidden])` or a more specific class.

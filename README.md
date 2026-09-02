@@ -11,6 +11,9 @@ sixty VS Code themes. Nothing else.
   It watches the folder, so files created or removed elsewhere show up on
   their own.
 - **Tabs** for open files. Each keeps its edits and undo history until closed.
+- **Split panes.** Drag a tab to an edge of the editor to split there, or onto
+  another pane's tab strip to move it. `⌘\` and `⌥⌘\` split right and down.
+  Drag the divider to resize. The layout is remembered per folder.
 - **Command bar** in the title strip: `⌘P` fuzzy-finds files, `:42` jumps to
   a line, `>` lists every app command plus Monaco's editor actions.
 - **Search across files** in the sidebar (`⇧⌘F`): match case, whole word,
@@ -50,7 +53,9 @@ sixty VS Code themes. Nothing else.
 | Search in files          | `⇧⌘F`. `⇧⌘E` returns to the tree                           |
 | New file, rename, delete | Right-click in the tree                                    |
 | Reveal, copy path        | `⌥⌘R`, `⌥⌘C` on the active file                            |
-| Switch tabs              | Click a tab, `⌘1` to `⌘9`, or `⌘⌥→` and `⌘⌥←`              |
+| Switch tabs              | Click a tab, `⌘1` to `⌘9`, or `⇧⌘]` and `⇧⌘[`              |
+| Split panes              | Drag a tab to an edge, or `⌘\` right and `⌥⌘\` down        |
+| Move between panes       | `⌥⌘←` `⌥⌘→` `⌥⌘↑` `⌥⌘↓`                                    |
 | Close a tab              | `⌘W`, the ×, or middle-click. `⇧⌘T` reopens it             |
 | Toggle sidebar           | `⌘B`                                                       |
 | Save                     | `⌘S`                                                       |

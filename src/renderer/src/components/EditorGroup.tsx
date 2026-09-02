@@ -1,8 +1,10 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import * as monaco from 'monaco-editor'
-import type { Group } from '../lib/layout'
-import { Tabs } from './Tabs'
+import type { Group, Side } from '../lib/layout'
+import { Tabs, type TabDrag } from './Tabs'
 import { EditorPane } from './EditorPane'
+
+export type DropZone = Side | 'center'
 
 interface Props {
   group: Group
@@ -12,15 +14,37 @@ interface Props {
   model: monaco.editor.ITextModel | null
   dirty: Set<string>
   conflicts: Set<string>
+  dragging: TabDrag | null
   onActivate: () => void
   onSelect: (path: string) => void
   onClose: (path: string) => void
   onEditorReady: (groupId: string, editor: monaco.editor.IStandaloneCodeEditor | null) => void
-  children?: React.ReactNode
+  onDragStart: (drag: TabDrag) => void
+  onDragEnd: () => void
+  onDropTab: (index: number) => void
+  onDropZone: (zone: DropZone) => void
+}
+
+const EDGE = 0.25
+
+/** Which part of the group the pointer is over: an edge band or the middle. */
+function zoneAt(event: React.DragEvent<HTMLDivElement>): DropZone {
+  const rect = event.currentTarget.getBoundingClientRect()
+  const x = (event.clientX - rect.left) / rect.width
+  const y = (event.clientY - rect.top) / rect.height
+  const candidates: Array<[DropZone, number]> = [
+    ['left', x],
+    ['right', 1 - x],
+    ['top', y],
+    ['bottom', 1 - y]
+  ]
+  const [zone, distance] = candidates.reduce((best, next) => (next[1] < best[1] ? next : best))
+  return distance < EDGE ? zone : 'center'
 }
 
 // One editor group: its own tab strip and its own Monaco instance. Clicking
-// or focusing anywhere inside makes it the active group.
+// or focusing anywhere inside makes it the active group. While a tab is
+// being dragged, an overlay over the editor shows where a drop would land.
 export function EditorGroup({
   group,
   active,
@@ -28,12 +52,17 @@ export function EditorGroup({
   model,
   dirty,
   conflicts,
+  dragging,
   onActivate,
   onSelect,
   onClose,
   onEditorReady,
-  children
+  onDragStart,
+  onDragEnd,
+  onDropTab,
+  onDropZone
 }: Props): React.JSX.Element {
+  const [zone, setZone] = useState<DropZone | null>(null)
   const handleReady = useCallback(
     (editor: monaco.editor.IStandaloneCodeEditor | null) => onEditorReady(group.id, editor),
     [group.id, onEditorReady]
@@ -49,15 +78,38 @@ export function EditorGroup({
       onFocusCapture={onActivate}
     >
       <Tabs
+        groupId={group.id}
         paths={group.paths}
         activePath={group.active}
         dirty={dirty}
         conflicts={conflicts}
+        dragging={dragging}
         onSelect={onSelect}
         onClose={onClose}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        onDropTab={onDropTab}
       />
       <EditorPane model={model} onReady={handleReady} />
-      {children}
+      {dragging && (
+        <div
+          className="drop-overlay"
+          onDragOver={(event) => {
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'move'
+            setZone(zoneAt(event))
+          }}
+          onDragLeave={() => setZone(null)}
+          onDrop={(event) => {
+            event.preventDefault()
+            const target = zoneAt(event)
+            setZone(null)
+            onDropZone(target)
+          }}
+        >
+          {zone && <div className={`drop-zone ${zone}`} />}
+        </div>
+      )}
     </section>
   )
 }

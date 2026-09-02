@@ -142,8 +142,11 @@ export function moveTab(
 ): Layout {
   if (from === to) {
     const group = layout.groups[from]
+    const original = group.paths.indexOf(path)
     const without = group.paths.filter((candidate) => candidate !== path)
-    const at = Math.min(index ?? without.length, without.length)
+    // `index` counts the dragged tab too; removing it shifts later slots by one.
+    const wanted = index === undefined ? without.length : index > original ? index - 1 : index
+    const at = Math.min(Math.max(0, wanted), without.length)
     without.splice(at, 0, path)
     return {
       ...withGroup(layout, from, () => ({ ...group, paths: without, active: path })),

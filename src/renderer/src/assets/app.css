@@ -1143,14 +1143,6 @@ kbd {
   overflow: hidden;
 }
 
-.split.row > .split-child + .split-child {
-  border-left: 1px solid var(--border);
-}
-
-.split.column > .split-child + .split-child {
-  border-top: 1px solid var(--border);
-}
-
 .editor-group {
   position: relative;
   display: flex;
@@ -1166,4 +1158,104 @@ kbd {
 
 .editor-group.multiple:not(.active) .tab.active::before {
   opacity: 0.35;
+}
+
+/* Tab dragging and drop zones */
+
+.tabs {
+  position: relative;
+}
+
+.tab.dragging {
+  opacity: 0.4;
+}
+
+.tab-insert {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.drop-overlay {
+  position: absolute;
+  top: var(--tabs-height);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+}
+
+.drop-zone {
+  position: absolute;
+  inset: 0;
+  background: var(--bg-list-focus);
+  border: 1px solid var(--accent);
+  opacity: 0.7;
+  pointer-events: none;
+  transition:
+    inset 80ms ease-out,
+    opacity 80ms ease-out;
+}
+
+.drop-zone.left {
+  inset: 0 50% 0 0;
+}
+
+.drop-zone.right {
+  inset: 0 0 0 50%;
+}
+
+.drop-zone.top {
+  inset: 0 0 50% 0;
+}
+
+.drop-zone.bottom {
+  inset: 50% 0 0 0;
+}
+
+/* Sashes between split children */
+
+.sash {
+  position: relative;
+  flex: none;
+  z-index: 6;
+  background: var(--border);
+}
+
+.sash.row {
+  width: 1px;
+  margin: 0 -3px;
+  padding: 0 3px;
+  background-clip: content-box;
+  cursor: col-resize;
+}
+
+.sash.column {
+  height: 1px;
+  margin: -3px 0;
+  padding: 3px 0;
+  background-clip: content-box;
+  cursor: row-resize;
+}
+
+.sash:hover,
+.resizing-x .sash.row,
+.resizing-y .sash.column {
+  background-color: var(--accent);
+}
+
+.resizing-x,
+.resizing-x * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+.resizing-y,
+.resizing-y * {
+  cursor: row-resize !important;
+  user-select: none;
 }

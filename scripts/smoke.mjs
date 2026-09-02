@@ -461,6 +461,64 @@ try {
     if (!saved) throw new Error('layout was not persisted')
   })
 
+  await step(
+    'drags a tab to an edge to split, resizes with the sash, drags it back to merge',
+    async () => {
+      const editor = page.locator('.editor-group .editor').first()
+      const box = await editor.boundingBox()
+      await page.dragAndDrop('.editor-group .tab[title$="index.ts"]', '.editor-group .editor', {
+        targetPosition: { x: Math.round(box.width * 0.92), y: Math.round(box.height * 0.5) }
+      })
+      await page.waitForFunction(
+        () => document.querySelectorAll('.editor-group').length === 2,
+        null,
+        {
+          timeout: 5_000
+        }
+      )
+      const rightTabs = await page
+        .locator('.editor-group')
+        .nth(1)
+        .locator('.tab-name')
+        .allTextContents()
+      const leftTabs = await page
+        .locator('.editor-group')
+        .nth(0)
+        .locator('.tab-name')
+        .allTextContents()
+      if (rightTabs.join() !== 'index.ts' || leftTabs.includes('index.ts')) {
+        throw new Error(`after drop: left=${leftTabs.join()} right=${rightTabs.join()}`)
+      }
+      await shot('04h-drop-split')
+
+      const sash = page.locator('.sash').first()
+      const sashBox = await sash.boundingBox()
+      const widthBefore = (await page.locator('.editor-group').first().boundingBox()).width
+      await page.mouse.move(sashBox.x + sashBox.width / 2, sashBox.y + sashBox.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(sashBox.x - 160, sashBox.y + sashBox.height / 2, { steps: 8 })
+      await page.mouse.up()
+      const widthAfter = (await page.locator('.editor-group').first().boundingBox()).width
+      if (widthAfter > widthBefore - 100)
+        throw new Error(`sash did not resize: ${widthBefore} -> ${widthAfter}`)
+
+      await page.dragAndDrop(
+        '.editor-group:has(.tab[title$="index.ts"]) .tab[title$="index.ts"]',
+        '.editor-group .tabs',
+        { targetPosition: { x: 8, y: 12 } }
+      )
+      await page.waitForFunction(
+        () => document.querySelectorAll('.editor-group').length === 1,
+        null,
+        {
+          timeout: 5_000
+        }
+      )
+      const tabs = await page.locator('.tab-name').allTextContents()
+      if (tabs[0] !== 'index.ts') throw new Error(`tab order after merge: ${tabs.join()}`)
+    }
+  )
+
   await step('searches across files from the sidebar', async () => {
     await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu().getMenuItemById('find-in-files').click()

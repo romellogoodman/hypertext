@@ -21,7 +21,8 @@ Electron 39, electron-vite, React 19, TypeScript, npm. Three contexts:
   and the workspace (folder watcher, file index, git status) that pushes
   events. `src/shared/search.ts` holds the regex semantics both sides share.
 - `src/preload/` exposes `window.api` to the renderer. Nothing else crosses.
-- `src/renderer/src/` is the React app. It has no Node access.
+- `src/renderer/src/` is the React app. It has no Node access. Open files
+  live in editor groups arranged by `lib/layout.ts` (a pure split tree).
 - `src/shared/types.ts` holds the types both sides share (`HypertextApi`).
 
 The renderer never touches the filesystem directly. New file operations go in

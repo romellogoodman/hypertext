@@ -20,8 +20,10 @@ import {
   groupsHolding,
   initialLayout,
   openInGroup,
+  moveTab,
   remapPaths,
   serializeLayout,
+  setSplitSizes,
   splitGroup,
   withoutPaths,
   type Layout,
@@ -29,7 +31,8 @@ import {
 } from './lib/layout'
 import { Sidebar, type SidebarView } from './components/Sidebar'
 import type { ReplaceAllArgs, SearchFocusRequest, SearchViewHandle } from './components/SearchView'
-import { EditorGroup } from './components/EditorGroup'
+import { EditorGroup, type DropZone } from './components/EditorGroup'
+import type { TabDrag } from './components/Tabs'
 import { LayoutView } from './components/LayoutView'
 import { StatusBar } from './components/StatusBar'
 import { CommandBar, type PaletteCommand } from './components/CommandBar'
@@ -90,6 +93,7 @@ export default function App(): React.JSX.Element {
   const [searchRequest, setSearchRequest] = useState<(SearchFocusRequest & { id: number }) | null>(
     null
   )
+  const [dragging, setDragging] = useState<TabDrag | null>(null)
 
   // The root the workspace events should match. A ref because events can
   // arrive before React has re-rendered with the new root.
@@ -533,6 +537,41 @@ export default function App(): React.JSX.Element {
     [layout.activeGroup, groupIds, setActiveGroup]
   )
 
+  // A dragged tab dropped on a group: the middle moves it there, an edge
+  // splits that group with it.
+  const dropOnZone = useCallback(
+    (targetId: string, zone: DropZone) => {
+      const drag = dragging
+      setDragging(null)
+      if (!drag) return
+      if (zone === 'center') {
+        if (drag.groupId !== targetId)
+          setLayout((current) => moveTab(current, drag.path, drag.groupId, targetId))
+        return
+      }
+      setLayout((current) => {
+        const source = current.groups[drag.groupId]
+        if (drag.groupId === targetId && source && source.paths.length === 1) return current
+        return splitGroup(current, targetId, zone, drag.path, drag.groupId)
+      })
+    },
+    [dragging]
+  )
+
+  const dropOnStrip = useCallback(
+    (targetId: string, index: number) => {
+      const drag = dragging
+      setDragging(null)
+      if (!drag) return
+      setLayout((current) => moveTab(current, drag.path, drag.groupId, targetId, index))
+    },
+    [dragging]
+  )
+
+  const resizeSplit = useCallback((splitId: string, sizes: number[]) => {
+    setLayout((current) => setSplitSizes(current, splitId, sizes))
+  }, [])
+
   const saveActive = useCallback(async () => {
     const model = activePath ? buffers.get(activePath) : null
     if (!activePath || !model) return
@@ -906,6 +945,7 @@ export default function App(): React.JSX.Element {
               <div className="layout">
                 <LayoutView
                   node={layout.root}
+                  onResize={resizeSplit}
                   renderGroup={(id) => {
                     const group = layout.groups[id]
                     if (!group) return null
@@ -924,6 +964,11 @@ export default function App(): React.JSX.Element {
                         }
                         onClose={(path) => closeTab(path, id)}
                         onEditorReady={handleEditorReady}
+                        dragging={dragging}
+                        onDragStart={setDragging}
+                        onDragEnd={() => setDragging(null)}
+                        onDropTab={(index) => dropOnStrip(id, index)}
+                        onDropZone={(zone) => dropOnZone(id, zone)}
                       />
                     )
                   }}
