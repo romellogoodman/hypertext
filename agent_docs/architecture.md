@@ -21,8 +21,10 @@ side agrees on. It must stay free of runtime imports.
 3. `src/main/index.ts` registers the handlers in `registerIpc()` and delegates
    filesystem work to `src/main/fs.ts`.
 
-`confirmDiscard` is the one synchronous call (`ipcRenderer.sendSync`). It backs
-the `beforeunload` guard in `App.tsx`, which cannot await.
+The confirmation dialogs (`confirmDiscard`, `confirmOverwrite`,
+`confirmReplace`) are synchronous (`ipcRenderer.sendSync`) so they can be
+used from `beforeunload`, which cannot await, and so the renderer's flow
+reads top to bottom. Everything else is `invoke` or a pushed event.
 
 ## Workspace events (main to renderer)
 
@@ -38,6 +40,8 @@ starts the workspace, which pushes `workspace-event` messages
 - `changed`: absolute directories whose listing changed, from a chokidar
   watcher debounced 200ms. The watcher ignores `node_modules`, gitignored
   paths, and all of `.git` except `HEAD`, `index`, and `refs`.
+- `files-changed`: absolute paths whose contents changed or that vanished,
+  for the open-buffer reload described below.
 - `git`: branch, ahead/behind, and every changed, untracked, or ignored path
   from one `git status --porcelain=v2 --branch -z --ignored` call. Refreshed
   after any fs batch and whenever the window regains focus. `repo: false`
@@ -111,9 +115,12 @@ closed files.
 ## Security boundary
 
 `src/main/fs.ts` keeps a single `root` and rejects any path outside it. The
-root is set only by the `open-folder` handler. Nothing else in main touches
-the filesystem, so adding a new file operation means adding it there and
-routing it through `assertInsideRoot`.
+root is set only by the `open-folder` handler. Every read or write the
+renderer can request goes through `assertInsideRoot` there (including
+`replace-in-files`, which checks each path before `src/main/search.ts`
+rewrites it). The workspace and search modules read on their own, but only
+below the root they were opened with. Adding a file operation means adding
+it to `fs.ts` first, then to `HypertextApi`.
 
 Files over 20 MB and files with a null byte in the first 8 KB are refused
 with an error; the renderer shows the message in the status bar.
@@ -156,7 +163,8 @@ with a handful of `useState` hooks rather than a store.
   app commands plus Monaco's `getSupportedActions()` captured at open time
   (reading the editor ref during render is a lint error).
 - Settings persist in `localStorage` under the `hypertext.` prefix through
-  `lib/storage.ts`: `theme`, `lastFolder`, and `sidebar` (visible/hidden).
+  `lib/storage.ts`: `theme`, `lastFolder`, `sidebar` (visible/hidden), and
+  `layout:<root>` per folder.
 
 The watcher keeps the tree, index, git status, and open buffers current (see
 "Files that change on disk").
@@ -164,11 +172,13 @@ The watcher keeps the tree, index, git status, and open buffers current (see
 ## Window and layout
 
 macOS uses `titleBarStyle: 'hiddenInset'`, so there is no native title bar.
-`TitleBar.tsx` draws a full-width 38px strip with the folder name centered in
-a pill; the strip is the drag region. Below it the sidebar and the editor are
-inset panels with rounded corners and a gap, on a window background
-(`--bg-app`) computed from the theme's darkest chrome color. The editor panel
-clips to its rounded corners, so Monaco runs with `fixedOverflowWidgets` to
-keep hover and suggest widgets from being cut off. The status bar is flush
-along the bottom. `⌘B` removes the sidebar column entirely (`.sidebar-hidden`
-on the app root).
+`App.tsx` renders a full-width 38px `.titlebar` strip that is the drag region;
+`CommandBar.tsx` sits in it as the folder-name pill, and becomes the input
+when opened. Below it the sidebar and the editor are inset panels with
+rounded corners and a gap, on a window background (`--bg-app`) computed from
+the theme's darkest chrome color. The editor panel clips to its rounded
+corners, so Monaco runs with `fixedOverflowWidgets` to keep hover and suggest
+widgets from being cut off. The sidebar has two views behind a two-icon
+switch, Explorer and Search, both kept mounted. The status bar is flush along
+the bottom. `⌘B` removes the sidebar column entirely (`.sidebar-hidden` on
+the app root). All icons are Feather, via `react-feather`.

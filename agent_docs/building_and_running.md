@@ -19,9 +19,11 @@ Open a folder from the command line with `electron . <dir>` or, after
 ## Verifying a change
 
 Typecheck and lint catch most mistakes, but the editor only proves itself in
-a window. `scripts/smoke.mjs` launches the **built** app with Playwright,
-opens a folder, opens files, edits and saves one, switches theme, and fails
-on any renderer error:
+a window. `scripts/smoke.mjs` launches the **built** app with Playwright and
+drives it through 26 steps (tree, tabs, context-menu create/rename/delete,
+edit and save, files changing on disk, git tints, command bar, search and
+Replace All, splits, tab dragging and sashes, themes, binary refusal, OS
+open-file), failing on any renderer error:
 
 ```bash
 npm run build
@@ -43,8 +45,9 @@ The app launched by the script gets `HYPERTEXT_USER_DATA` pointed at a temp
 directory, so it never sees or changes the real `lastFolder`/`theme`
 settings, and `HYPERTEXT_AUTO_CONFIRM=1` so native confirmations (delete,
 replace all) answer yes. Native context menus cannot be clicked by
-Playwright; the script sends the same `context-action` messages main would. Its folder argument is read by `folderFromArgv()` in
-`src/main/index.ts`, which skips Electron switches like `--inspect`.
+Playwright; the script sends the same `context-action` messages main would.
+Its folder argument is read by `pathFromArgv()` in `src/main/index.ts`, which
+skips Electron switches like `--inspect`.
 
 To poke at the app ad hoc, copy the launch/waitForSelector/evaluate pattern
 from the script into a throwaway `.mjs` inside the repo (it must sit where
@@ -103,7 +106,6 @@ because of `sips` and `iconutil`. In development the Dock icon is set from
   `:not([hidden])` or a more specific class.
 - Electron menu accelerators can use `/` (`CmdOrCtrl+Shift+/` is the cheat
   sheet). `CmdOrCtrl+/` would shadow Monaco's toggle-comment.
-
 - The Content-Security-Policy in `src/renderer/index.html` must allow
   `'wasm-unsafe-eval'` (Shiki), `worker-src 'self' blob:` (Monaco workers) and
   `font-src data:` (Monaco's codicon font). Tighten it and highlighting

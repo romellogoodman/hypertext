@@ -4,9 +4,12 @@ Everything in this file lives in `src/renderer/src/lib/monaco.ts` unless noted.
 
 ## Monaco
 
-The editor is `monaco-editor` 0.56, imported in full. `EditorPane.tsx` creates
-one editor instance for the life of the app and swaps models into it; view
-state (scroll, cursor) is saved per model so switching files feels stable.
+The editor is `monaco-editor` 0.56, imported in full. Each editor group owns
+one `EditorPane.tsx`, which creates a Monaco instance for the life of that
+group and swaps models into it; view state (scroll, cursor) is saved per
+model so switching files feels stable. Models are shared, so the same file in
+two groups edits in sync. `App.tsx` keeps the instances in `editorsRef` keyed
+by group id and talks to the active group's editor for commands.
 
 Monaco's language services run in web workers. Vite bundles them from the
 `?worker` imports at the top of `lib/monaco.ts`, and `self.MonacoEnvironment`

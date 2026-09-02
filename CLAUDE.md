@@ -1,25 +1,28 @@
 # hypertext
 
-A small Electron text editor: open a folder, browse it in the left sidebar,
-edit files in Monaco (VS Code's editor) with real TextMate highlighting and
-any of Shiki's bundled VS Code themes. That is the whole product.
+A small Electron text editor in the shape of VS Code's core: open a folder,
+browse it in the sidebar, edit in Monaco with real TextMate highlighting and
+Shiki's bundled themes, with tabs and split panes, a Cmd+P command bar,
+search across files, and git status in the tree. No extensions, no settings
+UI.
 
 ## Why it looks like this
 
 The point is simplicity. Open source packages do the heavy lifting (Monaco
 for editing, Shiki for grammars and themes, electron-vite for the toolchain)
-and the code here is glue. Before adding a feature, ask whether a single-file
-editor needs it. There are no extensions and no settings UI, and that is on
-purpose. Every command lives in one list (`src/shared/commands.ts`) that
-builds the menus, the shortcuts, the command palette, and the cheat sheet.
+and the code here is glue. Before adding a feature, ask whether a small
+editor needs it; the owner decides scope from short numbered proposals. Every
+command lives in one list (`src/shared/commands.ts`) that builds the menus,
+the shortcuts, the command palette, and the cheat sheet.
 
 ## Stack and layout
 
 Electron 39, electron-vite, React 19, TypeScript, npm. Three contexts:
 
-- `src/main/` runs in Node: window, menus, filesystem, IPC handlers, search,
-  and the workspace (folder watcher, file index, git status) that pushes
-  events. `src/shared/search.ts` holds the regex semantics both sides share.
+- `src/main/` runs in Node: window, menus, the tree's context menu,
+  filesystem, IPC handlers, search, and the workspace (folder watcher, file
+  index, git status) that pushes events. `src/shared/search.ts` holds the
+  regex semantics both sides share.
 - `src/preload/` exposes `window.api` to the renderer. Nothing else crosses.
 - `src/renderer/src/` is the React app. It has no Node access. Open files
   live in editor groups arranged by `lib/layout.ts` (a pure split tree).
@@ -30,8 +33,9 @@ The renderer never touches the filesystem directly. New file operations go in
 
 Read the relevant doc before working in an area:
 
-- `agent_docs/architecture.md`: IPC flow, workspace events, security
-  boundary, renderer state, command bar, git decorations.
+- `agent_docs/architecture.md`: IPC flow, workspace events, paths from the
+  OS, files changing on disk, context menu, search, security boundary,
+  renderer state (buffers, split layout, tree, command bar), window chrome.
 - `agent_docs/editor_and_themes.md`: Monaco, Shiki, adding languages/themes.
 - `agent_docs/building_and_running.md`: commands, smoke test, gotchas hit.
 
@@ -44,6 +48,7 @@ npm run build && npm run smoke      # launches the real app, edits, saves, scree
 
 The smoke test is the only proof the editor works. Run it after touching the
 renderer, the IPC surface, or Monaco/Shiki setup, and look at the screenshots
-it writes to `out/smoke/`. `npm run dev` gives a live window with HMR.
+it writes to `out/smoke/`. `npm run dev` gives a live window with HMR;
+`npm run install:mac` refreshes the copy in /Applications.
 
 Development happens on macOS. Other platforms are untested.

@@ -1,8 +1,9 @@
 # hypertext
 
-A deliberately small text editor for the desktop. Open a folder, browse it in
-the sidebar, edit files with VS Code's editor component, and pick from about
-sixty VS Code themes. Nothing else.
+A deliberately small text editor for the desktop, built from the pieces that
+make VS Code's core: Monaco for editing, Shiki for highlighting and themes,
+Electron for the window. Folder tree, tabs, split panes, a command bar,
+search across files, and git status. No extensions.
 
 ## What you get
 
@@ -63,7 +64,7 @@ sixty VS Code themes. Nothing else.
 | Refresh tree             | Automatic. `⌘⇧R` forces it                                 |
 
 Closing a tab with unsaved changes asks first. Opening a different folder
-closes everything.
+switches to that folder's remembered tabs and panes.
 
 ## Running from source
 
@@ -76,7 +77,7 @@ npm run build:mac      # package a .app / .dmg into dist/
 npm run install:mac    # build, then replace /Applications/hypertext.app
 ```
 
-Requires Node 20 or newer. Developed and tested on macOS.
+Requires Node 20.19 or newer. Developed and tested on macOS.
 
 ## Development
 
@@ -86,9 +87,11 @@ npm run lint           # eslint
 npm run smoke          # launch the built app with Playwright and drive it
 ```
 
-The smoke test opens a temp copy of `scripts/fixture`, opens files, edits and
-saves one, switches theme, and drops screenshots in `out/smoke/`. Build
-first.
+The smoke test opens a temp copy of `scripts/fixture` (made into a git repo)
+and drives the real window through 26 steps: the tree, tabs, context-menu
+create/rename/delete, edits and saves, files changing on disk, git tints,
+the command bar, search and replace, splits and tab dragging, themes, and
+files handed over by the OS. Screenshots land in `out/smoke/`. Build first.
 
 Notes for coding agents live in `CLAUDE.md` and `agent_docs/`.
 
@@ -99,4 +102,5 @@ Notes for coding agents live in `CLAUDE.md` and `agent_docs/`.
 - `src/preload/`: the `window.api` bridge, typed in `src/shared/types.ts`.
 - `src/renderer/src/`: the React app. `lib/monaco.ts` wires Shiki's grammars
   and themes into Monaco; `lib/chrome.ts` turns theme colors into CSS
-  variables for the rest of the window.
+  variables for the rest of the window; `lib/layout.ts` is the split tree
+  behind panes; `lib/buffers.ts` holds one Monaco model per open file.
