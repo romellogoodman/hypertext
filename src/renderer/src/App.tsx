@@ -766,7 +766,7 @@ export default function App(): React.JSX.Element {
                   <EmptyState
                     hints={[{ label: 'Open Folder', accelerator: accelerator('open-folder') }]}
                   >
-                    <button type="button" className="button" onClick={() => void openFolder()}>
+                    <button type="button" className="cta" onClick={() => void openFolder()}>
                       Open Folder…
                     </button>
                   </EmptyState>

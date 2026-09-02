@@ -6,6 +6,7 @@ import {
   type SearchMatch,
   type SearchOptions
 } from '@shared/search'
+import { ChevronRight, MinusSquare, MoreHorizontal, RefreshCw, Repeat, Trash2 } from 'react-feather'
 import { basename } from '../lib/paths'
 import { badgeFor } from '../lib/fileBadges'
 
@@ -148,7 +149,7 @@ export function SearchView({ ref, root, onOpenMatch, onReplaceAll }: Props): Rea
         <h2>Search</h2>
         <div className="panel-actions">
           <IconButton title="Refresh" onClick={() => setRunToken((token) => token + 1)}>
-            <path d="M13 8a5 5 0 1 1-1.5-3.6M13 3v2.5h-2.5" />
+            <RefreshCw size={14} strokeWidth={2} aria-hidden="true" />
           </IconButton>
           <IconButton
             title="Clear Search Results"
@@ -157,13 +158,13 @@ export function SearchView({ ref, root, onOpenMatch, onReplaceAll }: Props): Rea
               setReplacement('')
             }}
           >
-            <path d="M3 4h10M6 4V2.5h4V4M5 4l.5 9h5l.5-9" />
+            <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
           </IconButton>
           <IconButton
             title="Collapse All"
             onClick={() => setCollapsed(new Set(results.map((file) => file.path)))}
           >
-            <path d="M3 3h10v10H3zM5.5 8h5" />
+            <MinusSquare size={14} strokeWidth={2} aria-hidden="true" />
           </IconButton>
         </div>
       </header>
@@ -176,15 +177,7 @@ export function SearchView({ ref, root, onOpenMatch, onReplaceAll }: Props): Rea
           aria-expanded={showReplace}
           onClick={() => setShowReplace((value) => !value)}
         >
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            <path
-              d="M6 4l4 4-4 4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-          </svg>
+          <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
         </button>
         <div className="search-fields">
           <div className="search-field">
@@ -245,16 +238,7 @@ export function SearchView({ ref, root, onOpenMatch, onReplaceAll }: Props): Rea
                   disabled={!results.length}
                   onClick={() => void replaceAll()}
                 >
-                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                    <path
-                      d="M2 5h6l-1.5-1.5M8 5L6.5 6.5M14 11H8l1.5-1.5M8 11l1.5 1.5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.3"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  <Repeat size={13} strokeWidth={2} aria-hidden="true" />
                 </Toggle>
               </div>
             </div>
@@ -269,7 +253,7 @@ export function SearchView({ ref, root, onOpenMatch, onReplaceAll }: Props): Rea
         aria-expanded={showFilters}
         onClick={() => setShowFilters((value) => !value)}
       >
-        ···
+        <MoreHorizontal size={16} strokeWidth={2} aria-hidden="true" />
       </button>
       {showFilters && (
         <div className="search-filters">
@@ -322,21 +306,12 @@ export function SearchView({ ref, root, onOpenMatch, onReplaceAll }: Props): Rea
                 }
               >
                 <span className="icon-slot">
-                  <svg
+                  <ChevronRight
                     className={`chevron${isCollapsed ? '' : ' open'}`}
-                    viewBox="0 0 16 16"
-                    width="16"
-                    height="16"
+                    size={16}
+                    strokeWidth={1.75}
                     aria-hidden="true"
-                  >
-                    <path
-                      d="M6 4l4 4-4 4"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                    />
-                  </svg>
+                  />
                 </span>
                 {badge && (
                   <span className="badge" style={{ color: badge.color }} aria-hidden="true">
@@ -432,19 +407,7 @@ function IconButton({
 }): React.JSX.Element {
   return (
     <button type="button" className="icon-button" title={title} onClick={onClick}>
-      <svg
-        viewBox="0 0 16 16"
-        width="16"
-        height="16"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        {children}
-      </svg>
+      {children}
     </button>
   )
 }

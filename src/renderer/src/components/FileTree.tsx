@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DirEntry } from '@shared/types'
+import { ChevronRight, File } from 'react-feather'
 import { badgeFor } from '../lib/fileBadges'
 import { GIT_LETTER } from '../lib/git'
 import { toRelative, useWorkspace } from '../lib/workspaceContext'
@@ -123,22 +124,12 @@ function DirectoryNode({ entry, depth, ...rest }: NodeProps): React.JSX.Element 
         title={entry.path}
       >
         <span className="icon-slot">
-          <svg
+          <ChevronRight
             className={`chevron${expanded ? ' open' : ''}`}
-            viewBox="0 0 16 16"
-            width="16"
-            height="16"
+            size={16}
+            strokeWidth={1.75}
             aria-hidden="true"
-          >
-            <path
-              d="M6 4l4 4-4 4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          />
         </span>
         <span className="name">{entry.name}</span>
       </button>
@@ -180,21 +171,7 @@ function FileNode({ entry, depth, activePath, dirty, onOpenFile }: NodeProps): R
               {badge.label}
             </span>
           ) : (
-            <svg
-              className="file-glyph"
-              viewBox="0 0 16 16"
-              width="16"
-              height="16"
-              aria-hidden="true"
-            >
-              <path
-                d="M4 2.5h5l3 3v8H4z M9 2.5v3h3"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.2"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <File className="file-glyph" size={14} strokeWidth={1.5} aria-hidden="true" />
           )}
         </span>
         <span className="name">{entry.name}</span>
@@ -247,15 +224,7 @@ function TreeEditRow({
       <div className="node editing" style={{ paddingLeft: depth * INDENT + 6 }}>
         <span className="icon-slot">
           {isDirectory ? (
-            <svg className="chevron" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path
-                d="M6 4l4 4-4 4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
+            <ChevronRight className="chevron" size={16} strokeWidth={1.75} aria-hidden="true" />
           ) : (
             badge && (
               <span className="badge" style={{ color: badge.color }} aria-hidden="true">

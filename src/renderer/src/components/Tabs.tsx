@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { AlertTriangle, X } from 'react-feather'
 import { basename } from '../lib/paths'
 
 interface Props {
@@ -75,22 +76,12 @@ Changed on disk since you opened it`
               <span className="tab-hint">{parentName(path)}</span>
             )}
             {conflict && (
-              <svg
+              <AlertTriangle
                 className="tab-warning"
-                viewBox="0 0 16 16"
-                width="14"
-                height="14"
+                size={14}
+                strokeWidth={2}
                 aria-label="Changed on disk"
-              >
-                <path
-                  d="M8 2.5l6 11H2z M8 6.5v3.5 M8 12v.5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                />
-              </svg>
+              />
             )}
             <button
               type="button"
@@ -103,15 +94,7 @@ Changed on disk since you opened it`
               }}
             >
               <span className="dot" aria-hidden="true" />
-              <svg className="x" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-                <path
-                  d="M4.5 4.5l7 7m0-7l-7 7"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinecap="round"
-                />
-              </svg>
+              <X className="x" size={14} strokeWidth={2} aria-hidden="true" />
             </button>
           </div>
         )

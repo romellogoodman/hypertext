@@ -1,6 +1,7 @@
 import type { Ref } from 'react'
 import type { DirEntry } from '@shared/types'
 import type { SearchMatch } from '@shared/search'
+import { Folder, Search } from 'react-feather'
 import { FileTree } from './FileTree'
 import { SearchView, type ReplaceAllArgs, type SearchViewHandle } from './SearchView'
 
@@ -45,15 +46,7 @@ export function Sidebar({
           title="Explorer"
           onClick={() => onViewChange('explorer')}
         >
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <path
-              d="M3 3.5h4l1.5 1.5H13v8H3z"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.3"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <Folder size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -62,15 +55,7 @@ export function Sidebar({
           title="Search"
           onClick={() => onViewChange('search')}
         >
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <path
-              d="M10.5 10.5L14 14M6.5 11.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10z"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.3"
-              strokeLinecap="round"
-            />
-          </svg>
+          <Search size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
       <div

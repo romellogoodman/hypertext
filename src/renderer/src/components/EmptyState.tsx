@@ -1,3 +1,4 @@
+import { Code } from 'react-feather'
 import { Keys } from './Keys'
 
 export interface Hint {
@@ -18,18 +19,7 @@ export function EmptyState({ title, detail, hints, children }: Props): React.JSX
   return (
     <div className="empty">
       <div className="empty-inner">
-        <svg className="watermark" viewBox="0 0 24 24" width="160" height="160" aria-hidden="true">
-          <g
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <polyline points="16 18 22 12 16 6" />
-            <polyline points="8 6 2 12 8 18" />
-          </g>
-        </svg>
+        <Code className="watermark" size={160} strokeWidth={1.5} aria-hidden="true" />
         {title && <h1>{title}</h1>}
         {detail && <p>{detail}</p>}
         {hints && hints.length > 0 && (

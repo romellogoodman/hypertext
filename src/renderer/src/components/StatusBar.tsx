@@ -1,3 +1,4 @@
+import { GitBranch } from 'react-feather'
 import type { ThemeInfo } from '../lib/monaco'
 import { relativeTo } from '../lib/paths'
 import type { GitDecorations } from '../lib/git'
@@ -31,15 +32,7 @@ export function StatusBar({
     <footer className="statusbar">
       {git.repo && git.branch && (
         <span className="branch" title="Git branch">
-          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-            <path
-              d="M5 3v7.5M5 10.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 3a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM11 5.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM11 5.5c0 3-6 2-6 5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.3"
-              strokeLinecap="round"
-            />
-          </svg>
+          <GitBranch size={12} strokeWidth={2} aria-hidden="true" />
           {git.branch}
           {git.ahead > 0 && <span className="ab">↑{git.ahead}</span>}
           {git.behind > 0 && <span className="ab">↓{git.behind}</span>}
