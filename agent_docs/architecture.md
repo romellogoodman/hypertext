@@ -3,11 +3,11 @@
 hypertext is an Electron app built with electron-vite. There are three
 JavaScript contexts, each with its own entry and tsconfig:
 
-| Context  | Entry                     | tsconfig             | Runs with                      |
-| -------- | ------------------------- | -------------------- | ------------------------------ |
-| main     | `src/main/index.ts`       | `tsconfig.node.json` | Node, full OS access           |
-| preload  | `src/preload/index.ts`    | `tsconfig.node.json` | Node, bridges to the renderer  |
-| renderer | `src/renderer/src/main.tsx` | `tsconfig.web.json` | Chromium, no Node, React       |
+| Context  | Entry                       | tsconfig             | Runs with                     |
+| -------- | --------------------------- | -------------------- | ----------------------------- |
+| main     | `src/main/index.ts`         | `tsconfig.node.json` | Node, full OS access          |
+| preload  | `src/preload/index.ts`      | `tsconfig.node.json` | Node, bridges to the renderer |
+| renderer | `src/renderer/src/main.tsx` | `tsconfig.web.json`  | Chromium, no Node, React      |
 
 `src/shared/types.ts` is included by both tsconfigs and holds the types every
 side agrees on. It must stay free of runtime imports.

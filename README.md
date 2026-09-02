@@ -1,34 +1,69 @@
 # hypertext
 
-An Electron application with React and TypeScript
+A deliberately small text editor for the desktop. Open a folder, browse it in
+the sidebar, edit files with VS Code's editor component, and pick from about
+sixty VS Code themes. Nothing else.
 
-## Recommended IDE Setup
+## What you get
 
-- [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
+- **Folder tree** in the left sidebar, lazily loaded, dotfiles included.
+- **Monaco editor**: find and replace, multi-cursor, minimap, bracket
+  colorization, folding, everything VS Code's editor does out of the box.
+- **Real syntax highlighting** from TextMate grammars via Shiki, for
+  JavaScript, TypeScript, JSX/TSX, JSON, HTML, CSS/SCSS/Less, Markdown, MDX,
+  Python, Rust, Go, YAML, TOML, shell, SQL, Java, C, C++, C#, Ruby, PHP, XML,
+  Dockerfile, INI, Swift, Kotlin, Lua, GraphQL, Vue, and Svelte.
+- **Themes**: every theme Shiki bundles (GitHub, Catppuccin, Dracula, Nord,
+  One Dark Pro, Rosé Pine, Solarized, Tokyo Night, ...). The sidebar and
+  status bar recolor themselves from the theme's workbench colors.
+- Unsaved files show a dot in the tree and the status bar. Closing with
+  unsaved changes asks first.
+- The last folder and theme are remembered between launches.
 
-## Project Setup
+## Using it
 
-### Install
+| Action        | How                                         |
+| ------------- | ------------------------------------------- |
+| Open a folder | `⌘O`, the folder icon, or `hypertext <dir>` |
+| Open a file   | Click it in the sidebar                     |
+| Save          | `⌘S`                                        |
+| Switch theme  | The picker at the bottom right              |
+| Refresh tree  | The refresh icon in the sidebar header      |
+
+Switching between files keeps each file's edits and undo history until you
+open a different folder.
+
+## Running from source
 
 ```bash
-$ npm install
+npm install
+npm run dev            # live window with hot reload
+npm run build          # production build into out/
+npm start              # run that build
+npm run build:mac      # package a .app / .dmg into dist/
 ```
 
-### Development
+Requires Node 20 or newer. Developed and tested on macOS.
+
+## Development
 
 ```bash
-$ npm run dev
+npm run typecheck      # tsc for main/preload and renderer
+npm run lint           # eslint
+npm run smoke          # launch the built app with Playwright and drive it
 ```
 
-### Build
+The smoke test opens a temp copy of `scripts/fixture`, opens files, edits and
+saves one, switches theme, and drops screenshots in `out/smoke/`. Build
+first.
 
-```bash
-# For windows
-$ npm run build:win
+Notes for coding agents live in `CLAUDE.md` and `agent_docs/`.
 
-# For macOS
-$ npm run build:mac
+## How it is put together
 
-# For Linux
-$ npm run build:linux
-```
+- `src/main/` (Node): window, app menu, filesystem access restricted to the
+  open folder.
+- `src/preload/`: the `window.api` bridge, typed in `src/shared/types.ts`.
+- `src/renderer/src/`: the React app. `lib/monaco.ts` wires Shiki's grammars
+  and themes into Monaco; `lib/chrome.ts` turns theme colors into CSS
+  variables for the rest of the window.
