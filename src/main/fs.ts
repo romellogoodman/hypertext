@@ -1,0 +1,70 @@
+import { promises as fs } from 'fs'
+import path from 'path'
+import type { DirEntry } from '../shared/types'
+
+const MAX_FILE_BYTES = 20 * 1024 * 1024
+
+// The renderer may only touch paths inside the folder it opened. `root` is set
+// by the open-folder IPC handler and checked on every filesystem call.
+let root: string | null = null
+
+export function setRoot(dir: string): string {
+  root = path.resolve(dir)
+  return root
+}
+
+function assertInsideRoot(target: string): string {
+  if (!root) throw new Error('No folder is open')
+  const resolved = path.resolve(target)
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+    throw new Error(`Path is outside the open folder: ${target}`)
+  }
+  return resolved
+}
+
+function compareEntries(a: DirEntry, b: DirEntry): number {
+  if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1
+  return a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
+}
+
+export async function readDir(dir: string): Promise<DirEntry[]> {
+  const target = assertInsideRoot(dir)
+  const dirents = await fs.readdir(target, { withFileTypes: true })
+  const entries = await Promise.all(
+    dirents.map(async (dirent): Promise<DirEntry> => {
+      const entryPath = path.join(target, dirent.name)
+      let isDirectory = dirent.isDirectory()
+      if (dirent.isSymbolicLink()) {
+        try {
+          isDirectory = (await fs.stat(entryPath)).isDirectory()
+        } catch {
+          isDirectory = false
+        }
+      }
+      return { name: dirent.name, path: entryPath, isDirectory }
+    })
+  )
+  return entries.sort(compareEntries)
+}
+
+function looksBinary(buffer: Buffer): boolean {
+  const limit = Math.min(buffer.length, 8000)
+  for (let i = 0; i < limit; i++) if (buffer[i] === 0) return true
+  return false
+}
+
+export async function readFile(file: string): Promise<string> {
+  const target = assertInsideRoot(file)
+  const stat = await fs.stat(target)
+  if (stat.size > MAX_FILE_BYTES) {
+    throw new Error(`File is too large to open (${(stat.size / 1048576).toFixed(1)} MB)`)
+  }
+  const buffer = await fs.readFile(target)
+  if (looksBinary(buffer)) throw new Error('This file looks like binary data')
+  return buffer.toString('utf8')
+}
+
+export async function writeFile(file: string, content: string): Promise<void> {
+  const target = assertInsideRoot(file)
+  await fs.writeFile(target, content, 'utf8')
+}

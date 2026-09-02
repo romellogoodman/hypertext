@@ -1,22 +1,19 @@
-import { contextBridge } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
+import { contextBridge, ipcRenderer } from 'electron'
+import type { HypertextApi, MenuAction } from '../shared/types'
 
-// Custom APIs for renderer
-const api = {}
-
-// Use `contextBridge` APIs to expose Electron APIs to
-// renderer only if context isolation is enabled, otherwise
-// just add to the DOM global.
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
-    contextBridge.exposeInMainWorld('api', api)
-  } catch (error) {
-    console.error(error)
-  }
-} else {
-  // @ts-ignore (define in dts)
-  window.electron = electronAPI
-  // @ts-ignore (define in dts)
-  window.api = api
+const api: HypertextApi = {
+  getInitialFolder: () => ipcRenderer.invoke('initial-folder'),
+  openFolder: (path) => ipcRenderer.invoke('open-folder', path),
+  readDir: (path) => ipcRenderer.invoke('read-dir', path),
+  readFile: (path) => ipcRenderer.invoke('read-file', path),
+  writeFile: (path, content) => ipcRenderer.invoke('write-file', path, content),
+  confirmDiscard: (count) => ipcRenderer.sendSync('confirm-discard', count),
+  onMenuAction: (callback) => {
+    const listener = (_event: unknown, action: MenuAction): void => callback(action)
+    ipcRenderer.on('menu-action', listener)
+    return () => ipcRenderer.removeListener('menu-action', listener)
+  },
+  platform: process.platform
 }
+
+contextBridge.exposeInMainWorld('api', api)
