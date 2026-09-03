@@ -51,6 +51,23 @@ export class BufferStore {
     return model
   }
 
+  /**
+   * Bring an unsaved buffer back from a backup. `base` is what the disk
+   * holds ('' for untitled) and `content` the unsaved text, so the buffer
+   * comes back dirty with the disk version as its saved state.
+   */
+  restore(
+    path: string,
+    content: string,
+    base: string,
+    indent?: Indentation
+  ): monaco.editor.ITextModel {
+    const model = this.open(path, base, indent)
+    const current = model.getValue()
+    if (current !== content) applyMinimalEdit(model, current, content)
+    return model
+  }
+
   isDirty(path: string): boolean {
     const model = this.get(path)
     return model !== null && this.savedVersions.get(path) !== model.getAlternativeVersionId()

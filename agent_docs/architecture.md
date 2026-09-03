@@ -155,6 +155,28 @@ the model (`updateOptions`, Monaco's convert actions, or
 `detectIndentation`). `onDidChangeOptions` on the active model bumps a
 counter so the label re-renders.
 
+## Hot exit
+
+Quitting with unsaved changes never asks and never loses them. The renderer
+mirrors every dirty buffer into `userData/backups/<sha1 of path>.json`
+(`src/main/backups.ts`, written atomically): an effect in `App.tsx`
+subscribes to the buffer store, writes a path 500 ms after it turns dirty
+(at most once per half second while typing), and deletes the backup once the
+path is clean or closed. Main's `close` handler on the window prevents the
+first close, sends `flush-backups`, and lets the second close through when
+the renderer answers `backups-flushed` or after 1.5 s, whichever comes first.
+Because preventing that close cancels a `Cmd+Q`, `before-quit` sets a flag
+and the window's `closed` handler calls `app.quit()` again. The old
+`beforeunload` discard prompt is gone; closing a tab still asks.
+
+On boot, after the folder and its layout are back, `restoreBackups` reads
+`list-backups` (main records file paths with `allowPath` so ones outside the
+root open too), and for each calls `buffers.restore(path, content, base)`:
+the model is created from the disk text (or '' for untitled) and the backup
+applied on top as a minimal edit, so the tab comes back dirty with the disk
+version as its saved state, and undo works. Paths not already in the layout
+open in the active group.
+
 ## Search
 
 `src/shared/search.ts` builds the regex (escaping, whole word via Unicode

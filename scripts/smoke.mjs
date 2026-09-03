@@ -67,23 +67,23 @@ async function clickNode(name) {
   await row.first().click()
 }
 
-const app = await electron.launch({
-  executablePath: require('electron'),
-  // Chromium's sandbox needs user namespaces, which CI runners often block.
-  args: [...(process.env.CI ? ['--no-sandbox'] : []), projectRoot, folder],
-  env: {
-    ...process.env,
-    HYPERTEXT_USER_DATA: userData,
-    HYPERTEXT_AUTO_CONFIRM: '1',
-    // Save As cannot show its native dialog under Playwright; this answers it.
-    HYPERTEXT_SAVE_AS_PATH: path.join(folder, 'untitled-saved.txt'),
-    HYPERTEXT_OPEN_FILE_PATH: path.join(folder, 'docs', 'README.md')
-  },
-  timeout: 30_000
-})
-
-try {
-  page = await app.firstWindow()
+/** Launch the built app on the fixture and wire up renderer error capture. */
+async function launchApp() {
+  const app = await electron.launch({
+    executablePath: require('electron'),
+    // Chromium's sandbox needs user namespaces, which CI runners often block.
+    args: [...(process.env.CI ? ['--no-sandbox'] : []), projectRoot, folder],
+    env: {
+      ...process.env,
+      HYPERTEXT_USER_DATA: userData,
+      HYPERTEXT_AUTO_CONFIRM: '1',
+      // Save As cannot show its native dialog under Playwright; this answers it.
+      HYPERTEXT_SAVE_AS_PATH: path.join(folder, 'untitled-saved.txt'),
+      HYPERTEXT_OPEN_FILE_PATH: path.join(folder, 'docs', 'README.md')
+    },
+    timeout: 30_000
+  })
+  const page = await app.firstWindow()
   page.on('pageerror', (error) => consoleErrors.push(`pageerror: ${error.message}`))
   page.on('console', (message) => {
     if (message.type() !== 'error') return
@@ -94,7 +94,13 @@ try {
     if (message.text().includes('Unexpected error during occurrence request')) return
     consoleErrors.push(`console.error: ${message.text()}`)
   })
+  return { app, page }
+}
 
+let app
+;({ app, page } = await launchApp())
+
+try {
   await step('opens the folder from argv and lists it', async () => {
     await page.waitForSelector('.tree-list', { timeout: 30_000 })
     const text = await page.locator('.sidebar-body:not([hidden])').innerText()
@@ -776,6 +782,65 @@ try {
       { timeout: 10_000 }
     )
     fs.rmSync(other, { recursive: true, force: true })
+  })
+
+  await step('keeps unsaved buffers across a quit (hot exit)', async () => {
+    // The OS hand-off above switched to another folder; come back to the fixture.
+    await app.evaluate(({ BrowserWindow }, target) => {
+      BrowserWindow.getAllWindows()[0].webContents.send('open-path', target)
+    }, folder)
+    await page.waitForFunction(
+      () => document.querySelector('.titlebar')?.textContent?.includes('hypertext-fixture'),
+      null,
+      { timeout: 10_000 }
+    )
+    const indexRow = page.locator('.node', {
+      has: page.locator('.name', { hasText: /^index\.ts$/ })
+    })
+    if ((await indexRow.count()) === 0) await clickNode('src')
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('new-untitled').click()
+    )
+    await page.waitForFunction(
+      () => document.querySelector('.tab.active .tab-name')?.textContent === 'Untitled',
+      null,
+      { timeout: 5_000 }
+    )
+    await page.locator('.monaco-editor .view-lines').first().click()
+    await page.keyboard.type('survives')
+    await clickNode('index.ts')
+    await page.locator('.monaco-editor .view-lines').first().click()
+    await page.keyboard.type('hotexit')
+    // Backups land on their own, without waiting for the quit.
+    const backupsDir = path.join(userData, 'backups')
+    const countBackups = () => (fs.existsSync(backupsDir) ? fs.readdirSync(backupsDir).length : 0)
+    for (let i = 0; i < 40 && countBackups() < 2; i++) await page.waitForTimeout(250)
+    if (countBackups() < 2) throw new Error(`${countBackups()} backup files, expected 2`)
+    const exited = app.waitForEvent('close', { timeout: 15_000 })
+    await app.evaluate(({ app }) => app.quit()).catch(() => {})
+    await exited
+    ;({ app, page } = await launchApp())
+    await page.waitForSelector('.tree-list', { timeout: 30_000 })
+    await page.waitForFunction(
+      () => document.querySelector('.statusbar .path')?.textContent?.includes('Restored 2'),
+      null,
+      { timeout: 15_000 }
+    )
+    const dirtyTabs = await page.evaluate(() =>
+      [...document.querySelectorAll('.tab.dirty .tab-name')].map((el) => el.textContent)
+    )
+    for (const name of ['Untitled', 'index.ts']) {
+      if (!dirtyTabs.includes(name)) throw new Error(`dirty tabs after relaunch: ${dirtyTabs}`)
+    }
+    await page
+      .locator('.tab', { has: page.locator('.tab-name', { hasText: /^Untitled$/ }) })
+      .click()
+    await page.waitForFunction(
+      () => document.querySelector('.monaco-editor .view-lines')?.textContent?.includes('survives'),
+      null,
+      { timeout: 5_000 }
+    )
+    await shot('06-hot-exit')
   })
 
   await step('renderer logged no errors', async () => {

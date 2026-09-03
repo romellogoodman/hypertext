@@ -44,6 +44,9 @@ search across files, and git status. No extensions.
   minimap, tab size and spaces vs tabs (with detection from the file), trim
   trailing whitespace and add a final newline on save, and autosave after a
   delay. They live in one `settings.json` you can also edit by hand.
+- **Hot exit**: quit with unsaved changes and they are back on the next
+  launch, untitled buffers included. Quitting never asks; closing a tab
+  still does.
 - **Indentation** for the open file sits in the status bar (`Spaces: 2`).
   Click it to change the size, switch to tabs, convert the file, or detect
   again.
@@ -59,6 +62,7 @@ search across files, and git status. No extensions.
 | New file                    | `⌘N`. It stays in memory until `⌘S` asks where to save it                                                         |
 | Save, Save As               | `⌘S`, `⇧⌘S`                                                                                                       |
 | Settings                    | `⌘,`, or File > Settings…                                                                                         |
+| Quit with unsaved work      | `⌘Q`. Unsaved buffers come back on the next launch                                                                |
 | Change indentation          | Click `Spaces: 2` (or `Tab Size: 4`) in the status bar                                                            |
 | Open a file                 | Click it in the sidebar, or `⌘P` and type part of its name                                                        |
 | Go to line                  | `⌘P`, then `:` and the number                                                                                     |

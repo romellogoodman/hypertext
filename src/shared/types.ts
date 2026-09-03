@@ -55,6 +55,13 @@ export interface ContextTarget {
   isRoot: boolean
 }
 
+/** One unsaved buffer kept across quits. `path` is a file path or `untitled:Name`. */
+export interface Backup {
+  path: string
+  content: string
+  savedAt: number
+}
+
 export type IndentAction =
   'spaces-2' | 'spaces-4' | 'spaces-8' | 'tabs' | 'convert-to-spaces' | 'convert-to-tabs' | 'detect'
 
@@ -130,6 +137,13 @@ export interface HypertextApi {
   /** Native popup for the status bar's indentation item. */
   showIndentMenu(current: { insertSpaces: boolean; tabSize: number }): void
   onIndentAction(callback: (action: IndentAction) => void): () => void
+  /** Hot exit: unsaved buffers mirrored under userData/backups. */
+  writeBackup(path: string, content: string): Promise<void>
+  deleteBackup(path: string): Promise<void>
+  listBackups(): Promise<Backup[]>
+  /** Main asks for a last backup write before the window closes; answer with `backupsFlushed`. */
+  onFlushBackups(callback: () => void): () => void
+  backupsFlushed(): void
   onContextAction(callback: (action: ContextAction) => void): () => void
   /** Synchronous native dialog. True means the user chose to discard unsaved changes. */
   confirmDiscard(count: number): boolean

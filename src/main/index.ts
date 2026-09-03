@@ -10,6 +10,7 @@ import { log } from './log'
 import { Workspace } from './workspace'
 import { showContextMenu, showIndentMenu, showTabMenu } from './contextMenu'
 import { getSettings, loadSettings, settingsPath, updateSettings } from './settings'
+import { deleteBackup, listBackups, writeBackup } from './backups'
 import { addRecent, loadRecent } from './recent'
 import {
   cancelSearch,
@@ -45,6 +46,31 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => mainWindow.show())
+
+  // Hot exit: before the window goes, give the renderer one chance to write
+  // its last backups (see backups.ts). The second close, after `flushed`,
+  // proceeds normally. A stuck renderer cannot hold the window for more than
+  // a moment.
+  let flushed = false
+  mainWindow.on('close', (event) => {
+    if (flushed) return
+    event.preventDefault()
+    const finish = (): void => {
+      if (flushed) return
+      flushed = true
+      ipcMain.removeListener('backups-flushed', onFlushed)
+      if (!mainWindow.isDestroyed()) mainWindow.close()
+    }
+    const onFlushed = (message: Electron.IpcMainEvent): void => {
+      if (message.sender === mainWindow.webContents) finish()
+    }
+    ipcMain.on('backups-flushed', onFlushed)
+    setTimeout(finish, 1500)
+    mainWindow.webContents.send('flush-backups')
+  })
+  mainWindow.on('closed', () => {
+    if (quitting) app.quit()
+  })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
@@ -204,6 +230,18 @@ function registerIpc(): void {
   })
   ipcMain.handle('get-settings', () => getSettings())
   ipcMain.handle('update-settings', (_event, patch) => updateSettings(patch))
+  ipcMain.handle('write-backup', (_event, target: string, content: string) => {
+    if (typeof target !== 'string' || typeof content !== 'string') return
+    return writeBackup(target, content)
+  })
+  ipcMain.handle('delete-backup', (_event, target: string) => deleteBackup(String(target)))
+  ipcMain.handle('list-backups', async () => {
+    const backups = await listBackups()
+    for (const backup of backups) {
+      if (!backup.path.startsWith('untitled:')) store.allowPath(backup.path)
+    }
+    return backups
+  })
   ipcMain.handle('get-settings-path', () => store.allowPath(settingsPath()))
   ipcMain.on('show-indent-menu', (event, current) => {
     const win = BrowserWindow.fromWebContents(event.sender)
@@ -317,6 +355,13 @@ app.whenReady().then(async () => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
+})
+
+// Cmd+Q closes the window first; preventing that close (to flush backups)
+// cancels the quit, so the window's `closed` handler finishes it.
+let quitting = false
+app.on('before-quit', () => {
+  quitting = true
 })
 
 app.on('will-quit', () => shutdownSearch())

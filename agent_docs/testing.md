@@ -90,6 +90,16 @@ const page = await app.firstWindow()
 - **Git**: `copyFixture()` turns the temp folder into a repo with one commit
   so the branch and untracked tints have something to show.
 
+## Relaunching
+
+`launchApp()` in the smoke returns `{ app, page }` and can be called again
+after a quit; the hot exit step does exactly that. Quit through Electron so
+the close flush runs: `app.evaluate(({ app }) => app.quit())`, then await
+`app.waitForEvent('close')` before launching again with the same
+`HYPERTEXT_USER_DATA`, which holds the backups (`backups/*.json`), the
+layout, and settings. Backups appear about half a second after a buffer turns
+dirty; poll the directory rather than waiting a fixed time.
+
 ## Known noise
 
 The smoke fails on any renderer `console.error` except one: Monaco's

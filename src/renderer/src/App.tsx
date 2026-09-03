@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as monaco from 'monaco-editor'
-import type { DirEntry } from '@shared/types'
+import type { Backup, DirEntry } from '@shared/types'
 import { COMMANDS, type CommandId } from '@shared/commands'
 import { buildSearchRegex, replacementFor, type SearchMatch } from '@shared/search'
 import {
@@ -490,15 +490,63 @@ export default function App(): React.JSX.Element {
   // Open what we were launched with, or the last folder, without waiting for
   // Monaco's runtime: the tree needs neither Monaco nor Shiki. The ref guards
   // the dev double-mount.
+  // Bring back what was unsaved at the last quit: untitled buffers and edits
+  // to files, each as a dirty tab over the current disk contents.
+  const backedUpRef = useRef(new Set<string>())
+  const restoreBackups = useCallback(async () => {
+    let backups: Backup[]
+    try {
+      backups = await window.api.listBackups()
+    } catch {
+      return
+    }
+    const restored: string[] = []
+    for (const backup of backups) {
+      let base = ''
+      if (!isUntitled(backup.path)) {
+        try {
+          base = await window.api.readFile(backup.path)
+        } catch {
+          // Deleted or unreadable since: the text still comes back, over an
+          // empty base, so nothing is lost.
+        }
+      }
+      buffers.restore(backup.path, backup.content, base, indentationFor())
+      if (buffers.isDirty(backup.path)) {
+        backedUpRef.current.add(backup.path)
+        restored.push(backup.path)
+      } else {
+        // The disk caught up (saved elsewhere): nothing to restore, drop it.
+        void window.api.deleteBackup(backup.path)
+      }
+    }
+    if (!restored.length) return
+    setLayout((current) =>
+      restored.reduce(
+        (layout, path) =>
+          allOpenPaths(layout).includes(path)
+            ? layout
+            : openInGroup(layout, layout.activeGroup, path),
+        current
+      )
+    )
+    setNotice(
+      restored.length === 1
+        ? 'Restored 1 unsaved file'
+        : `Restored ${restored.length} unsaved files`
+    )
+  }, [indentationFor])
+
   const bootedRef = useRef(false)
   useEffect(() => {
     if (bootedRef.current) return
     bootedRef.current = true
-    window.api.getInitialPath().then((initial) => {
+    window.api.getInitialPath().then(async (initial) => {
       const target = initial ?? loadSetting('lastFolder')
-      if (target) void openPath(target)
+      if (target) await openPath(target)
+      await restoreBackups()
     })
-  }, [openPath])
+  }, [openPath, restoreBackups])
 
   useEffect(() => window.api.onOpenPath((path) => void openPath(path)), [openPath])
 
@@ -1155,17 +1203,47 @@ export default function App(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [layout])
 
-  // Refuse to close the window over unsaved changes unless the user confirms.
+  // Hot exit. Dirty buffers are mirrored to userData/backups shortly after
+  // each change and dropped once clean or closed, so quitting (or crashing)
+  // with unsaved work loses nothing and never asks. Main sends
+  // `flush-backups` before the window closes for whatever is still pending.
   useEffect(() => {
-    const guard = (event: BeforeUnloadEvent): void => {
-      const unsaved = buffers.dirtyPaths().length
-      if (unsaved > 0 && !window.api.confirmDiscard(unsaved)) {
-        event.preventDefault()
-        event.returnValue = false
+    const timers = new Map<string, number>()
+    const write = async (path: string): Promise<void> => {
+      const model = buffers.get(path)
+      if (!model || !buffers.isDirty(path)) return
+      backedUpRef.current.add(path)
+      await window.api.writeBackup(path, model.getValue())
+    }
+    const sync = (): void => {
+      const dirty = new Set(buffers.dirtyPaths())
+      for (const path of dirty) {
+        if (timers.has(path)) continue
+        timers.set(
+          path,
+          window.setTimeout(() => {
+            timers.delete(path)
+            void write(path)
+          }, 500)
+        )
+      }
+      for (const path of backedUpRef.current) {
+        if (dirty.has(path)) continue
+        backedUpRef.current.delete(path)
+        void window.api.deleteBackup(path)
       }
     }
-    window.addEventListener('beforeunload', guard)
-    return () => window.removeEventListener('beforeunload', guard)
+    const unsubscribe = buffers.subscribe(sync)
+    const stop = window.api.onFlushBackups(() => {
+      for (const timer of timers.values()) window.clearTimeout(timer)
+      timers.clear()
+      Promise.all(buffers.dirtyPaths().map(write)).finally(() => window.api.backupsFlushed())
+    })
+    return () => {
+      unsubscribe()
+      stop()
+      for (const timer of timers.values()) window.clearTimeout(timer)
+    }
   }, [])
 
   // The ">" palette: app commands, then Monaco's own editor actions.

@@ -61,6 +61,15 @@ const api: HypertextApi = {
     ipcRenderer.on('indent-action', listener)
     return () => ipcRenderer.removeListener('indent-action', listener)
   },
+  writeBackup: (path, content) => ipcRenderer.invoke('write-backup', path, content),
+  deleteBackup: (path) => ipcRenderer.invoke('delete-backup', path),
+  listBackups: () => ipcRenderer.invoke('list-backups'),
+  onFlushBackups: (callback) => {
+    const listener = (): void => callback()
+    ipcRenderer.on('flush-backups', listener)
+    return () => ipcRenderer.removeListener('flush-backups', listener)
+  },
+  backupsFlushed: () => ipcRenderer.send('backups-flushed'),
   onContextAction: (callback) => {
     const listener = (_event: unknown, action: ContextAction): void => callback(action)
     ipcRenderer.on('context-action', listener)
