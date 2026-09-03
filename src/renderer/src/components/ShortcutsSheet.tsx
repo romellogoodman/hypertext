@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { COMMANDS, type MenuName } from '@shared/commands'
+import { COMMANDS, type Command, type MenuName } from '@shared/commands'
 import { Keys } from './Keys'
 
 interface Props {
@@ -73,7 +73,10 @@ export function ShortcutsSheet({ onClose }: Props): React.JSX.Element {
 
   const menus = (['file', 'view', 'go', 'help'] as MenuName[]).map((menu) => ({
     title: MENU_TITLES[menu],
-    rows: COMMANDS.filter((command) => command.menu === menu).map((command) => ({
+    rows: COMMANDS.filter(
+      (command): command is Command & { accelerator: string } =>
+        command.menu === menu && command.accelerator !== undefined
+    ).map((command) => ({
       label: command.label.replace(/…$/, ''),
       accelerator: command.accelerator
     }))

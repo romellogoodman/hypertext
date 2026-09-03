@@ -51,13 +51,11 @@ starts the workspace, which pushes `workspace-event` messages
 - `files-changed`: absolute paths whose contents changed or that vanished,
   for the open-buffer reload described below.
 - `git`: branch, ahead/behind, and every changed, untracked, or ignored path
-  from one `git --no-optional-locks status --porcelain=v2 --branch -z
---ignored=matching` call (`matching` is about ten times cheaper than the
-  traditional `--ignored` on large repos). Refreshed after fs events (see
-  above) and on window focus, where it is skipped if it ran within 2 s or the
-  mtimes of `.git/index`, `HEAD`, and `packed-refs` are unchanged since.
-  `repo: false` when git is missing or the root is not a repo's top level. On
-  open, the index and git status run in parallel.
+  from one `git status --porcelain=v2` call (see `gitStatus` in
+  `src/main/workspace.ts` for the flags; `--ignored=matching` is about ten
+  times cheaper than `--ignored` on large repos). Refreshed after fs events
+  and on window focus, skipped when nothing under `.git` changed since.
+  `repo: false` when git is missing or the root is not a repo's top level.
 
 The renderer compares each event's `root` against a ref (not React state) so
 events that arrive before the re-render are still attributed correctly.
@@ -76,11 +74,13 @@ Cmd/Ctrl+1..9 for tabs, a window keydown listener in `App.tsx`. Menu clicks send
 
 ## Paths from outside
 
-`open-file` (Dock drops, Finder's Open With) and the command line both end
-up in the renderer's `openPath()`: a directory becomes the root; a file
-opens as a tab, switching to its parent folder first if it is not inside the
-current root. Before the window exists the path waits in `pendingPath` and
-is returned by `initial-path`. Drops onto the window are caught in the
+`open-file` (Dock drops, Finder's Open With), a plain launch with a path, and
+a second launch while the app runs (`second-instance`) all end up in the
+renderer's `openPath()`: a directory becomes the root; a file opens as a
+tab, switching to its parent folder first if it is not inside the current
+root. Before the window exists the path waits in `pendingPath` and is
+returned by `initial-path`. The `hypertext` command has its own section
+below and different file semantics. Drops onto the window are caught in the
 capture phase of `drop` so Monaco's text-drop handling does not see them;
 `webUtils.getPathForFile` in the preload turns the File into a path.
 
@@ -180,6 +180,32 @@ applied on top as a minimal edit, so the tab comes back dirty with the disk
 version as its saved state, and undo works. Paths not already in the layout
 open in the active group.
 
+## Command line
+
+`hypertext` is a shell script (`cliScript` in `src/main/cliInstall.ts`) that
+runs the app's own binary with `ELECTRON_RUN_AS_NODE=1` on `out/main/cli.js`,
+a third main entry. That script (`src/main/cli.ts`, argument parsing in
+`src/shared/cli.ts`) resolves paths against the shell's working directory,
+splits `file:line:col` when the literal path does not exist, spools `-` to a
+temp file, and sends one JSON line to the app over a socket named from the
+user data directory (`src/main/cliPaths.ts`), so a smoke run talks to its
+own app. If nothing is listening it spawns the app with `--from-cli` and
+retries.
+
+`src/main/cliServer.ts` classifies each path (directory, file, or missing;
+files get `allowPath`) and sends `cli-open` to the renderer once it has said
+`renderer-ready`. The `onCliOpen` effect in `App.tsx` does the opening:
+folders become the root, files open in the current window (unlike a Dock
+drop, no folder switch; with no folder open, the file's folder opens first),
+a missing path is an empty buffer created on save, piped text is an untitled
+buffer, `line:col` waits in `pendingPositionRef` until the editor shows the
+model. It answers `cli-opened` with the paths used; `--wait` then holds the
+socket until those paths leave the tab set the renderer reports through
+`open-paths`. `--from-cli` makes boot skip the last folder and defer the hot
+exit restore until that first request. `requestSingleInstanceLock` keeps one
+app per user data directory; a second plain launch goes through
+`second-instance` and `openPath`.
+
 ## Search
 
 `src/shared/search.ts` builds the regex (escaping, whole word via Unicode
@@ -189,9 +215,8 @@ any depth and everything beneath it; the filtered list is cached per
 include/exclude/index) and hands chunks of 48 paths to a pool of
 `worker_threads` running `src/main/searchWorker.ts`, which reads each file
 (skipping over 1 MB and binaries) and scans it. Main only merges results and
-streams `search-results` batches followed by `search-done`; scanning used to
-block main for up to two seconds per query. Workers start on the first
-search and exit after a minute idle. The worker is its own electron-vite
+streams `search-results` batches followed by `search-done`. Workers start on
+the first search and exit after a minute idle. The worker is its own electron-vite
 entry (`out/main/searchWorker.js`) and `out/main` is unpacked from the asar
 because worker threads cannot load scripts from inside it. A new search
 cancels the previous one.
@@ -244,7 +269,7 @@ with a handful of `useState` hooks rather than a store.
   screen. The layout is saved per folder (`hypertext.layout:<root>` in
   localStorage, relative paths) and restored on open, dropping files that no
   longer read.
-- Untitled buffers (`Cmd+N`) are keyed `untitled:Untitled-N` and get a
+- Untitled buffers (`Cmd+N`) are keyed `untitled:<name>` and get a
   `monaco.Uri.parse` URI instead of a file URI (`uriFor` in `buffers.ts`).
   They are left out of the persisted layout. Save As (`save-as` in main)
   shows the native dialog, writes, and records the chosen path with
@@ -268,28 +293,19 @@ with a handful of `useState` hooks rather than a store.
   `react-hooks` lint rules are the compiler's own, which is why "cannot access
   refs during render" and "setState in effect" are errors: code that fails
   them would be skipped by the compiler.
-- The file tree (`components/FileTree.tsx`) reads each visible folder once
-  when its row appears and again when the watcher bumps that folder's version
-  in `workspaceStore`; Refresh Folder bumps a `key` on the whole tree instead.
-  A folder whose only child is a folder folds into one row (`src / main /
-java`, `readChain`, at most six hops); the row's `data-path` is the deepest
-  folder and each segment is its own drop target. Rows carry `data-path`,
-  `data-dir`, `data-expanded`, and `data-parent`, so the keyboard and drag
-  handlers on the sidebar body resolve targets with `closest()`:
-  `lib/treeKeys.ts` moves focus (the body is the single Tab stop, rows are
-  `tabIndex=-1`; Right expands, Left collapses or goes to the parent) and
-  `lib/treeDrag.ts` runs a drag session (highlight the folder a drop lands in,
-  open a collapsed one after 800 ms, scroll near the edges) that ends in
-  `dropOnFolder` in `App.tsx`, which shares `movePath` with the inline rename.
-  `revealPath` in `WorkspaceContext` is the active file when it lives in the
-  tree; folders above it open once per reveal, the row scrolls into view, and
-  `reveal-in-sidebar` sets `revealFocus` (a tick plus the path) so that one
-  row also takes focus, once. File
-  names render as a stem and an extension (`lib/treeNames.ts`) so truncation
-  keeps the extension. Git tints come from `GitDecorations` (`lib/git.ts`):
-  files and folders git reports get their status; a folder that merely
-  contains changes gets `contains:<status>` and shows a dot instead of a
-  tint. Several of these came from `@pierre/trees`; see `borrowed.md`.
+- The file tree (`components/FileTree.tsx`) reads each visible folder when
+  its row appears and again when the watcher bumps that folder's version in
+  `workspaceStore`; Refresh Folder remounts the tree with a `key`. A folder
+  whose only child is a folder folds into one row (`readChain`). Rows carry
+  `data-path`, `data-dir`, `data-expanded`, and `data-parent`, so the
+  keyboard (`lib/treeKeys.ts`, the sidebar body is the one Tab stop) and drag
+  (`lib/treeDrag.ts`, ending in `dropOnFolder`, which shares `movePath` with
+  rename) handlers on the sidebar body resolve targets with `closest()`.
+  `revealPath` and `revealFocus` in `WorkspaceContext` open the folders above
+  the active file and, for Reveal in Sidebar, focus its row once. Git tints
+  come from `GitDecorations` (`lib/git.ts`); a folder that merely contains
+  changes gets `contains:<status>` and a dot instead of a tint. Where these
+  ideas came from is in `borrowed.md`.
 - The command bar (`components/CommandBar.tsx`) is the title pill. Open, it
   has three modes by prefix: files (fuzzysort over the index, recent files
   when empty), `:` line number, `>` commands. The command list is the shared

@@ -2,32 +2,27 @@
 
 ## Commands
 
-| Command               | What it does                                                 |
-| --------------------- | ------------------------------------------------------------ |
-| `npm run dev`         | Vite dev server with HMR plus an Electron window             |
-| `npm run build`       | Typecheck (both tsconfigs) then production build into `out/` |
-| `npm start`           | Launch the last production build (`electron-vite preview`)   |
-| `npm run typecheck`   | `tsc --noEmit` for node and web tsconfigs                    |
-| `npm run lint`        | ESLint (TypeScript, React, hooks, prettier)                  |
-| `npm run format`      | Prettier over the repo                                       |
-| `npm run build:mac`   | Package a `.dmg`/`.app` with electron-builder into `dist/`   |
-| `npm run install:mac` | `build:mac`, then replace `/Applications/hypertext.app`      |
+| Command                 | What it does                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| `npm run dev`           | Vite dev server with HMR plus an Electron window                                    |
+| `npm run build`         | Typecheck (both tsconfigs) then production build into `out/`                        |
+| `npm start`             | Launch the last production build (`electron-vite preview`)                          |
+| `npm run typecheck`     | `tsc --noEmit` for node and web tsconfigs                                           |
+| `npm run lint`          | ESLint (TypeScript, React, hooks, prettier)                                         |
+| `npm run format`        | Prettier over the repo                                                              |
+| `npm run build:mac`     | Package a `.dmg`/`.app` with electron-builder into `dist/`                          |
+| `npm run install:mac`   | `build:mac`, replace `/Applications/hypertext.app`, install the `hypertext` command |
+| `npm run cli -- <args>` | The `hypertext` command against the dev build (`npm run build` first)               |
 
-Open a folder from the command line with `electron . <dir>` or, after
-`npm run build`, `npx electron out/main/index.js <dir>`.
+Open a folder from the command line with `electron . <dir>`. The installed
+`hypertext` command points at `/Applications/hypertext.app`; `install:mac`
+reinstalls it after replacing the app.
 
 ## Verifying a change
 
 Typecheck and lint catch most mistakes, but the editor only proves itself in
 a window. `scripts/smoke.mjs` launches the **built** app with Playwright and
-drives it through 42 steps (tree with keyboard navigation, reveal, folded
-folder chains and drag-to-move, tabs and the tab menu, context-menu
-create/rename/delete, edit and save, untitled buffers and Save As, the
-indentation menu, the Settings tab and autosave, files changing on disk, git
-tints, command bar, Open Recent and Open File, search and Replace All,
-splits, tab dragging and sashes, themes, binary refusal, OS open-file, hot
-exit across a relaunch),
-failing on any renderer error:
+drives every feature, failing on any renderer error:
 
 ```bash
 npm run build
@@ -35,29 +30,10 @@ npm run smoke                       # uses a temp copy of scripts/fixture
 node scripts/smoke.mjs <folder> [screenshot-dir]   # or a folder of your own
 ```
 
-It writes screenshots (`01-folder.png` ...) to the screenshot dir (default
-`out/smoke`). Look at them. A folder you pass in gets a `smoke-edit.txt`
-written into it, so use a scratch copy, not a real project. The script
-expects the folder to contain `src/index.ts`, `src/components/Greeting.tsx`,
-a `package.json`, and optionally a binary `blob.bin` with a null byte;
-`scripts/fixture` has all of these plus a few other file types. The temp copy
-is turned into a git repo with one commit so the git steps have a branch and
-an untracked file to check. The dirty-file step relies on the watcher: it
-writes a file to disk and waits for the tree to show it without a refresh.
-
-The app launched by the script gets `HYPERTEXT_USER_DATA` pointed at a temp
-directory, so it never sees or changes the real `lastFolder`/`theme`
-settings, `HYPERTEXT_AUTO_CONFIRM=1` so native confirmations (delete,
-replace all) answer yes, and `HYPERTEXT_SAVE_AS_PATH` to answer the Save As
-dialog. See `agent_docs/testing.md` for the full driving manual. Native context menus cannot be clicked by
-Playwright; the script sends the same `context-action` messages main would.
-Its folder argument is read by `pathFromArgv()` in `src/main/index.ts`, which
-skips Electron switches like `--inspect`.
-
-To poke at the app ad hoc, copy the launch/waitForSelector/evaluate pattern
-from the script into a throwaway `.mjs` inside the repo (it must sit where
-`playwright-core` resolves, e.g. `out/`). Renderer console output is not
-printed to the terminal by default; set `ELECTRON_ENABLE_LOGGING=1` to see it.
+It writes screenshots to `out/smoke`. Look at them. A folder you pass in
+gets files written into it, so use a scratch copy; it must contain what
+`scripts/fixture` has. `agent_docs/testing.md` is the manual for driving
+the app, including the environment hooks the script sets.
 
 ## Continuous integration
 
@@ -106,15 +82,6 @@ then writes `build/icon.png` (1024), `build/icon.icns` via `iconutil`,
 because of `sips` and `iconutil`. In development the Dock icon is set from
 `resources/icon.png` in `src/main/index.ts`; packaged builds use the icns/ico.
 
-## Measuring performance
-
-`npm run perf boot` launches the built app three times and prints time to
-React mount, tree, and first highlighted file plus memory. `npm run perf
-folder <dir>` opens a folder and times the tree, index readiness, a command
-bar query, and a folder-wide search. `npm run perf profile` CPU-profiles a
-renderer reload and lists the hottest functions. Compare runs on the same
-machine; numbers move 5 to 10 percent between runs.
-
 ## Gotchas already hit
 
 - Apps launched from the Dock inherit macOS's default limit of 256 open file
@@ -123,16 +90,12 @@ machine; numbers move 5 to 10 percent between runs.
   the error handler's `console.error` then crashed main with EPIPE because a
   Dock-launched app has no stdout. Hence one recursive `fs.watch` and
   `src/main/log.ts`, which swallows stream errors.
-- Menu accelerators only fire for keys the page leaves unhandled (Electron
-  hands unhandled key events to the menu). Chromium treats Cmd+B, Cmd+I and
-  Cmd+U as editing commands inside Monaco's edit surface and reports them
-  handled, so `Cmd+B` never reached View > Toggle Sidebar while typing. Such
-  keys need a page-level `keydown` handler that calls `preventDefault` and
-  runs the command itself (see the Cmd+B effect in `App.tsx`).
-- Global git options (`--no-optional-locks`) go before the subcommand.
-  `git status --no-optional-locks` is an unknown option and fails silently
-  into `repo: false`.
-
+- Menu accelerators only fire for keys the page leaves unhandled. Chromium
+  treats Cmd+B, Cmd+I and Cmd+U as editing commands inside Monaco and reports
+  them handled, so such keys need a page-level `keydown` handler (see the
+  Cmd+B effect in `App.tsx`).
+- Global git options (`--no-optional-locks`) go before the subcommand, or
+  git fails silently into `repo: false`.
 - Monaco renders spaces in `.view-line` as non-breaking spaces, so text
   matching against editor DOM must use `\u00a0` or avoid spaces. The smoke
   test reads `.line-numbers.active-line-number` for the cursor line instead.
@@ -145,22 +108,12 @@ machine; numbers move 5 to 10 percent between runs.
   target selector is the always-present `.editor-group .editor` beneath it.
 - A tree mapper that recurses into its own replacement node loops forever:
   `mapNode` in `lib/layout.ts` is post-order for that reason.
-- Playwright locators are strict: once the sidebar had two `.sidebar-body`
-  elements (tree and search), `locator('.sidebar-body')` threw. Use
-  `:not([hidden])` or a more specific class.
 - Electron menu accelerators can use `/` (`CmdOrCtrl+Shift+/` is the cheat
   sheet). `CmdOrCtrl+/` would shadow Monaco's toggle-comment.
-- electron-vite leaves the renderer unminified unless `build.minify` is set
-  in `electron.vite.config.ts`. Minified, the assets drop from 37 MB to
-  24 MB and boot gets faster by tens of milliseconds of parse.
 - The Content-Security-Policy in `src/renderer/index.html` must allow
   `'wasm-unsafe-eval'` (Shiki), `worker-src 'self' blob:` (Monaco workers) and
   `font-src data:` (Monaco's codicon font). Tighten it and highlighting
   silently stops.
-- `react-hooks` v7 rules are on. Calling a state-setting function
-  synchronously inside `useEffect` is an error; do it inside a promise
-  callback (see the boot effect in `App.tsx`) or an event handler.
-- `react-refresh/only-export-components` means component files export only
-  components. Helpers go in `src/renderer/src/lib/`.
-- `scripts/` is excluded from ESLint because the TypeScript rules would demand
-  return types on plain JavaScript.
+- The React Compiler lint forbids calling a state setter synchronously
+  inside `useEffect`. Do it in a promise callback or a `setTimeout` (see the
+  reveal effect in `FileTree.tsx`) or an event handler.

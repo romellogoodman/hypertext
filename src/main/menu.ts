@@ -35,7 +35,7 @@ function item(command: Command): MenuItemConstructorOptions {
   return {
     id: command.id,
     label: command.label,
-    accelerator: command.accelerator,
+    ...(command.accelerator ? { accelerator: command.accelerator } : {}),
     click: () => sendToRenderer(command.id)
   }
 }

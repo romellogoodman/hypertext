@@ -9,7 +9,7 @@
 // modified: a file named smoke-edit.txt is created inside it.
 import { _electron as electron } from 'playwright-core'
 import { createRequire } from 'node:module'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -1017,6 +1017,108 @@ try {
       { timeout: 5_000 }
     )
     await shot('06-hot-exit')
+  })
+
+  // The `hypertext` command, run the way the installed script runs it: the
+  // Electron binary in Node mode with the built CLI entry. --app-dir makes a
+  // cold start launch `electron <projectRoot>`; here the app is already up.
+  const cli = (args, options = {}) =>
+    new Promise((resolve) => {
+      const child = execFile(
+        require('electron'),
+        [path.join(projectRoot, 'out', 'main', 'cli.js'), '--app-dir', projectRoot, ...args],
+        {
+          cwd: options.cwd ?? folder,
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', HYPERTEXT_USER_DATA: userData }
+        },
+        (error, stdout, stderr) => resolve({ code: error ? (error.code ?? 1) : 0, stdout, stderr })
+      )
+      if (options.input !== undefined) child.stdin.end(options.input)
+    })
+  const cliDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-cli-'))
+  fs.writeFileSync(path.join(cliDir, 'cli.txt'), 'one\ntwo\nthree four\n')
+
+  await step('opens folders and files from the command line, with line:column', async () => {
+    const version = await cli(['--version'])
+    if (version.code !== 0 || !/^\d+\.\d+\.\d+/.test(version.stdout.trim())) {
+      throw new Error(`--version: ${version.code} ${version.stdout} ${version.stderr}`)
+    }
+    const help = await cli(['--help'])
+    if (!help.stdout.includes('Usage: hypertext')) throw new Error('--help printed nothing')
+    const opened = await cli(['.'], { cwd: cliDir })
+    if (opened.code !== 0) throw new Error(`cli exited ${opened.code}: ${opened.stderr}`)
+    await page.waitForFunction(
+      (name) => document.querySelector('.titlebar')?.textContent?.includes(name),
+      path.basename(cliDir),
+      { timeout: 15_000 }
+    )
+    await cli(['--reveal', 'cli.txt'], { cwd: cliDir })
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.tab.active .tab-name')?.textContent === 'cli.txt' &&
+        document.activeElement?.classList.contains('active') &&
+        document.activeElement?.classList.contains('node'),
+      null,
+      { timeout: 10_000 }
+    )
+    // A file from another folder opens here without switching folders.
+    await cli([`${path.join(folder, 'src', 'index.ts')}:3:5`])
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.tab.active .tab-name')?.textContent === 'index.ts' &&
+        document.querySelector('.line-numbers.active-line-number')?.textContent === '3',
+      null,
+      { timeout: 10_000 }
+    )
+    const title = await page.locator('.titlebar').textContent()
+    if (!title.includes(path.basename(cliDir))) throw new Error(`folder switched: ${title}`)
+  })
+
+  await step('creates a file that does not exist yet from the command line', async () => {
+    await cli(['fresh-note.md'], { cwd: cliDir })
+    await page.waitForFunction(
+      () => document.querySelector('.tab.active .tab-name')?.textContent === 'fresh-note.md',
+      null,
+      { timeout: 10_000 }
+    )
+    await page.locator('.editor-group.active .monaco-editor .view-lines').click()
+    await page.keyboard.type('hello from the cli')
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('save').click())
+    const created = path.join(cliDir, 'fresh-note.md')
+    for (let i = 0; i < 40 && !fs.existsSync(created); i++) await page.waitForTimeout(250)
+    if (!fs.readFileSync(created, 'utf8').includes('hello from the cli')) {
+      throw new Error('the new file was not written')
+    }
+  })
+
+  await step('reads standard input into an untitled buffer', async () => {
+    const piped = await cli(['-'], { input: 'piped from stdin\n' })
+    if (piped.code !== 0) throw new Error(`cli exited ${piped.code}: ${piped.stderr}`)
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.tab.active .tab-name')?.textContent?.startsWith('Untitled') &&
+        document.querySelector('.monaco-editor .view-lines')?.textContent?.includes('stdin'),
+      null,
+      { timeout: 10_000 }
+    )
+  })
+
+  await step('--wait keeps the command running until the tab closes', async () => {
+    const waiting = cli(['--wait', 'cli.txt'], { cwd: cliDir })
+    await page.waitForFunction(
+      () => document.querySelector('.tab.active .tab-name')?.textContent === 'cli.txt',
+      null,
+      { timeout: 10_000 }
+    )
+    const early = await Promise.race([waiting, page.waitForTimeout(1_000).then(() => null)])
+    if (early !== null) throw new Error(`--wait returned early with ${early.code}`)
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
+    const result = await Promise.race([
+      waiting,
+      page.waitForTimeout(10_000).then(() => ({ code: 'timeout' }))
+    ])
+    if (result.code !== 0) throw new Error(`--wait finished with ${result.code}`)
+    fs.rmSync(cliDir, { recursive: true, force: true })
   })
 
   await step('renderer logged no errors', async () => {

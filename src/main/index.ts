@@ -11,6 +11,8 @@ import { Workspace } from './workspace'
 import { showContextMenu, showIndentMenu, showTabMenu } from './contextMenu'
 import { getSettings, loadSettings, settingsPath, updateSettings } from './settings'
 import { deleteBackup, listBackups, writeBackup } from './backups'
+import { installCli } from './cliInstall'
+import { startCliServer } from './cliServer'
 import { addRecent, loadRecent } from './recent'
 import {
   cancelSearch,
@@ -25,7 +27,7 @@ const workspace = new Workspace((event) => {
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('workspace-event', event)
 })
 
-function createWindow(): void {
+function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -82,16 +84,21 @@ function createWindow(): void {
   } else {
     mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   }
+  return mainWindow
+}
+
+function windowForRequests(): BrowserWindow {
+  return BrowserWindow.getAllWindows()[0] ?? createWindow()
 }
 
 // `hypertext <dir or file>` opens that path on launch. Positional arguments
 // start with the app path when running unpackaged (`electron . <dir>`);
 // switches such as --inspect can appear anywhere, so they are dropped first.
-function pathFromArgv(): string | null {
-  const positional = process.argv.slice(1).filter((arg) => !arg.startsWith('-'))
+function pathFromArgv(argv = process.argv, cwd = process.cwd()): string | null {
+  const positional = argv.slice(1).filter((arg) => !arg.startsWith('-'))
   if (!app.isPackaged) positional.shift()
   for (const arg of positional) {
-    const candidate = resolve(arg)
+    const candidate = resolve(cwd, arg)
     try {
       statSync(candidate)
       return candidate
@@ -243,6 +250,14 @@ function registerIpc(): void {
     return backups
   })
   ipcMain.handle('get-settings-path', () => store.allowPath(settingsPath()))
+  ipcMain.handle('launched-from-cli', () => process.argv.includes('--from-cli'))
+  ipcMain.handle('install-cli', async () => {
+    const bundle = app.isPackaged
+      ? resolve(app.getPath('exe'), '../../..')
+      : '/Applications/hypertext.app'
+    const result = await installCli(bundle)
+    return result.note ? `Installed ${result.path}. ${result.note}` : `Installed ${result.path}`
+  })
   ipcMain.on('show-indent-menu', (event, current) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     if (win) showIndentMenu(win, current)
@@ -295,6 +310,10 @@ function registerIpc(): void {
   )
 
   ipcMain.on('confirm-overwrite', (event, name: string) => {
+    if (process.env.HYPERTEXT_AUTO_CONFIRM) {
+      event.returnValue = 'overwrite'
+      return
+    }
     const win = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.MessageBoxSyncOptions = {
       type: 'warning',
@@ -312,6 +331,10 @@ function registerIpc(): void {
 
   // Synchronous on purpose: it is called from `beforeunload`, which cannot await.
   ipcMain.on('confirm-discard', (event, count: number) => {
+    if (process.env.HYPERTEXT_AUTO_CONFIRM) {
+      event.returnValue = true
+      return
+    }
     const win = BrowserWindow.fromWebContents(event.sender)
     const options: Electron.MessageBoxSyncOptions = {
       type: 'warning',
@@ -333,7 +356,22 @@ function registerIpc(): void {
 if (process.env.HYPERTEXT_USER_DATA)
   app.setPath('userData', resolve(process.env.HYPERTEXT_USER_DATA))
 
+// One app per user data directory. A second launch (Finder's Open With, a
+// plain `open -a`, or the binary run again) hands its arguments to the
+// first and exits. The `hypertext` command uses the socket in cliServer.ts
+// instead, which also carries line numbers, --wait and standard input.
+const primary = app.requestSingleInstanceLock()
+if (!primary) app.quit()
+app.on('second-instance', (_event, argv, cwd) => {
+  const win = windowForRequests()
+  if (win.isMinimized()) win.restore()
+  win.focus()
+  const target = pathFromArgv(argv, cwd)
+  if (target) win.webContents.send('open-path', target)
+})
+
 app.whenReady().then(async () => {
+  if (!primary) return
   electronApp.setAppUserModelId('com.romellogoodman.hypertext')
   await Promise.all([loadRecent(), loadSettings()])
 
@@ -350,6 +388,7 @@ app.whenReady().then(async () => {
 
   installMenu()
   registerIpc()
+  startCliServer(windowForRequests)
   createWindow()
 
   app.on('activate', () => {

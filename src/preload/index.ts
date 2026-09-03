@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
+  CliOpenRequest,
   ContextAction,
   HypertextApi,
   MenuAction,
@@ -70,6 +71,16 @@ const api: HypertextApi = {
     return () => ipcRenderer.removeListener('flush-backups', listener)
   },
   backupsFlushed: () => ipcRenderer.send('backups-flushed'),
+  launchedFromCli: () => ipcRenderer.invoke('launched-from-cli'),
+  rendererReady: () => ipcRenderer.send('renderer-ready'),
+  onCliOpen: (callback) => {
+    const listener = (_event: unknown, request: CliOpenRequest): void => callback(request)
+    ipcRenderer.on('cli-open', listener)
+    return () => ipcRenderer.removeListener('cli-open', listener)
+  },
+  cliOpened: (id, opened) => ipcRenderer.send('cli-opened', id, opened),
+  reportOpenPaths: (paths) => ipcRenderer.send('open-paths', paths),
+  installCli: () => ipcRenderer.invoke('install-cli'),
   onContextAction: (callback) => {
     const listener = (_event: unknown, action: ContextAction): void => callback(action)
     ipcRenderer.on('context-action', listener)

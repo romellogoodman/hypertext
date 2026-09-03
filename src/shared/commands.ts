@@ -29,6 +29,7 @@ export type CommandId =
   | 'quick-open'
   | 'command-palette'
   | 'keyboard-shortcuts'
+  | 'install-cli'
   | 'open-settings'
 
 export type MenuName = 'file' | 'view' | 'go' | 'help'
@@ -36,7 +37,8 @@ export type MenuName = 'file' | 'view' | 'go' | 'help'
 export interface Command {
   id: CommandId
   label: string
-  accelerator: string
+  /** Electron accelerator. Commands without one are menu and palette only. */
+  accelerator?: string
   menu: MenuName
   /** Commands in the same menu with different groups get a separator between them. */
   group: number
@@ -171,5 +173,6 @@ export const COMMANDS: readonly Command[] = [
     accelerator: 'CmdOrCtrl+Shift+/',
     menu: 'help',
     group: 1
-  }
+  },
+  { id: 'install-cli', label: "Install 'hypertext' Command in PATH", menu: 'help', group: 2 }
 ]

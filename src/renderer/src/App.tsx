@@ -539,15 +539,29 @@ export default function App(): React.JSX.Element {
   }, [indentationFor])
 
   const bootedRef = useRef(false)
+  const restoredRef = useRef(false)
   useEffect(() => {
     if (bootedRef.current) return
     bootedRef.current = true
-    window.api.getInitialPath().then(async (initial) => {
-      const target = initial ?? loadSetting('lastFolder')
-      if (target) await openPath(target)
-      await restoreBackups()
-    })
+    Promise.all([window.api.getInitialPath(), window.api.launchedFromCli()]).then(
+      async ([initial, fromCli]) => {
+        // Started by the `hypertext` command: it says what to open, so do not
+        // flash the last folder first. Backups come back after its request.
+        if (!fromCli) {
+          const target = initial ?? loadSetting('lastFolder')
+          if (target) await openPath(target)
+          restoredRef.current = true
+          await restoreBackups()
+        }
+        window.api.rendererReady()
+      }
+    )
   }, [openPath, restoreBackups])
+
+  // `--wait` in the command line finishes when the tabs it opened close.
+  useEffect(() => {
+    window.api.reportOpenPaths(openPaths)
+  }, [openPaths])
 
   useEffect(() => window.api.onOpenPath((path) => void openPath(path)), [openPath])
 
@@ -732,15 +746,19 @@ export default function App(): React.JSX.Element {
   // Cmd+N: an empty buffer that exists only in memory until Save As names it.
   // Named "Untitled", then "Untitled 2", "Untitled 3", reusing a number once
   // that tab closes.
-  const newUntitled = useCallback(() => {
-    const taken = new Set(openPaths.filter(isUntitled).map(displayName))
-    let name = 'Untitled'
-    for (let n = 2; taken.has(name); n++) name = `Untitled ${n}`
-    const path = `${UNTITLED_SCHEME}${name}`
-    buffers.open(path, '', indentationFor())
-    setLayout((current) => openInGroup(current, current.activeGroup, path))
-    setNotice(null)
-  }, [openPaths, indentationFor])
+  const newUntitled = useCallback(
+    (content?: string): string => {
+      const taken = new Set(openPaths.filter(isUntitled).map(displayName))
+      let name = 'Untitled'
+      for (let n = 2; taken.has(name); n++) name = `Untitled ${n}`
+      const path = `${UNTITLED_SCHEME}${name}`
+      buffers.open(path, content ?? '', indentationFor())
+      setLayout((current) => openInGroup(current, current.activeGroup, path))
+      setNotice(null)
+      return path
+    },
+    [openPaths, indentationFor]
+  )
 
   // Save As for any buffer. The tab moves to the chosen path and, for a file
   // inside the folder, the watcher will show it in the tree.
@@ -963,16 +981,80 @@ export default function App(): React.JSX.Element {
   }, [openFile])
 
   const gotoLine = useCallback(
-    (line: number) => {
+    (line: number, column = 1) => {
       const editor = activeEditor()
       const model = editor?.getModel()
       if (!editor || !model) return
       const target = Math.max(1, Math.min(line, model.getLineCount()))
       editor.revealLineInCenter(target)
-      editor.setPosition({ lineNumber: target, column: 1 })
+      editor.setPosition({
+        lineNumber: target,
+        column: Math.max(1, Math.min(column, model.getLineMaxColumn(target)))
+      })
       editor.focus()
     },
     [activeEditor]
+  )
+
+  // A line and column requested for a file that is still opening (the
+  // `hypertext file:12:3` command). Applied once its editor shows the model.
+  const pendingPositionRef = useRef<{ path: string; line: number; column: number } | null>(null)
+  useEffect(() => {
+    const pending = pendingPositionRef.current
+    if (!pending || activePath !== pending.path || !activeModel) return
+    pendingPositionRef.current = null
+    gotoLine(pending.line, pending.column)
+  }, [activePath, activeModel, gotoLine])
+
+  // The `hypertext` command: folders open (or are already open), files open
+  // in this window even from another folder, a path that does not exist yet
+  // becomes an empty buffer created on save, and piped text becomes an
+  // untitled buffer. With no folder open at all, a file's folder opens first.
+  useEffect(
+    () =>
+      window.api.onCliOpen(async (request) => {
+        const opened: string[] = []
+        let lastFile: string | null = null
+        for (const item of request.paths) {
+          if (item.kind === 'directory') {
+            if (item.path !== rootRef.current) await openFolder(item.path)
+            continue
+          }
+          if (!rootRef.current) await openFolder(dirname(item.path))
+          if (item.kind === 'file') {
+            await openFile(item.path)
+          } else {
+            buffers.open(item.path, '', indentationFor())
+            setLayout((current) => openInGroup(current, current.activeGroup, item.path))
+          }
+          if (item.line !== undefined) {
+            pendingPositionRef.current = {
+              path: item.path,
+              line: item.line,
+              column: item.column ?? 1
+            }
+          }
+          opened.push(item.path)
+          lastFile = item.path
+        }
+        if (request.untitled !== null) opened.push(newUntitled(request.untitled))
+        const reveal = lastFile
+        if (request.reveal && reveal) {
+          setSidebarVisible(true)
+          setSidebarView('explorer')
+          // After the open has settled: a fresh editor model takes focus in
+          // the same commit, and the row must be the last to ask for it.
+          window.setTimeout(() => {
+            setRevealFocus((current) => ({ tick: (current?.tick ?? 0) + 1, path: reveal }))
+          }, 0)
+        }
+        window.api.cliOpened(request.id, opened)
+        if (!restoredRef.current) {
+          restoredRef.current = true
+          await restoreBackups()
+        }
+      }),
+    [openFolder, openFile, newUntitled, indentationFor, restoreBackups]
   )
 
   const openBar = useCallback(
@@ -1221,6 +1303,13 @@ export default function App(): React.JSX.Element {
           break
         case 'open-settings':
           openSettingsTab()
+          break
+        case 'install-cli':
+          window.api
+            .installCli()
+            .then(setNotice, (error: unknown) =>
+              setNotice(`Couldn't install the command: ${errorMessage(error)}`)
+            )
           break
       }
     },

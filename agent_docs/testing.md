@@ -11,15 +11,15 @@ implementation; read it alongside.
 
 ```bash
 npm run build            # the smoke drives out/, not src/
-npm run smoke            # temp copy of scripts/fixture, 28 steps, screenshots in out/smoke
+npm run smoke            # temp copy of scripts/fixture, screenshots in out/smoke
 npm run perf boot        # timings and memory, three warm launches
 ```
 
 Every change to the renderer, the IPC surface, or main's workspace code gets
 a smoke run before it is committed. When a step fails, look at the
 screenshot the previous step wrote, then reproduce the one interaction in a
-throwaway probe (below) before touching the app: three of the first ten
-failures in this project were wrong assertions, not bugs.
+throwaway probe (below) before touching the app: many failures have been
+wrong assertions, not bugs.
 
 ## Launching
 
@@ -75,32 +75,25 @@ const page = await app.firstWindow()
   from `app.evaluate(({ BrowserWindow }, payload) => ...)`.
 - **OS hand-offs** (Dock drop, Open With) are simulated with
   `app.evaluate(({ app }) => app.emit('open-file', { preventDefault() {} }, path))`.
-- **Tree rows** carry `data-path`, `data-dir`, and `data-expanded`. Root
-  rows are `ul[role="tree"] > li > .node`; a file's label is split into
-  `.stem` and `.ext`, a folded chain into several `.stem`s, so match names
-  on `.name` (its text is `deep/a/b` for a chain). Keyboard steps focus
-  `.sidebar-body:not([hidden])` first (the body hands focus to a row) and
-  read `document.activeElement`. Moving a file is `source.dragTo(folderRow)`;
-  the drop is real, so check the disk afterwards. Open folders with
-  `expandNode(name)`, not `clickNode`: the active file's folders open on
-  their own, and clicking an open folder closes it.
-- **Tree rows** are located by their label:
-  `page.locator('.node', { has: page.locator('.name', { hasText: /^index\.ts$/ }) })`.
-  `locator.click()` waits for the row to exist, which is how the smoke waits
-  for the watcher to surface a new file.
+- **Tree rows** are located by label with `clickNode(name)` (its locator
+  waits, which is how the smoke waits for the watcher to surface a new file)
+  and opened with `expandNode(name)`, never `clickNode`: the active file's
+  folders open on their own, and clicking an open folder closes it. Rows
+  carry `data-path`, `data-dir`, and `data-expanded`; a name is split into
+  `.stem` and `.ext`, so match on `.name` (`deep/a/b` for a folded chain).
+  Keyboard steps focus `.sidebar-body:not([hidden])` and read
+  `document.activeElement`. Moving a file is `source.dragTo(folderRow)`; the
+  drop is real, so check the disk.
 - **Typing into Monaco**: click `.monaco-editor .view-lines` first, then
   `page.keyboard`. Undo is `Meta+z` on macOS and `Control+z` elsewhere.
-- **Drag and drop** works with `page.dragAndDrop(source, target, { targetPosition })`
-  for tabs; the drop overlay only exists while a drag is in flight, so target
-  the always-present `.editor-group .editor` beneath it. Sashes are dragged
-  with `page.mouse.move/down/move/up`.
+- **Drag and drop** works with `dragTo` and `page.dragAndDrop`. For a split,
+  the drop overlay only exists while a drag is in flight, so target the
+  always-present `.editor-group .editor` beneath it. For a merge, target a
+  tab element, not a strip offset: the strip scrolls once it overflows, which
+  happens on CI's smaller window first. Sashes are dragged with
+  `page.mouse.move/down/move/up`.
 - **Files changing outside the app**: just write them with `fs` from the
   test; the watcher is real.
-- **Tab drops** should target a tab element, not a position in the strip.
-  The strip scrolls once it overflows, which happens on CI's 1200 px window
-  well before it does locally, and a strip-relative offset then lands on a
-  half-hidden tab. `locator.dragTo(tab, { targetPosition })` scrolls the tab
-  into view first.
 - **Git**: `copyFixture()` turns the temp folder into a repo with one commit
   so the branch and untracked tints have something to show.
 
@@ -113,6 +106,17 @@ the close flush runs: `app.evaluate(({ app }) => app.quit())`, then await
 `HYPERTEXT_USER_DATA`, which holds the backups (`backups/*.json`), the
 layout, and settings. Backups appear about half a second after a buffer turns
 dirty; poll the directory rather than waiting a fixed time.
+
+## The command line
+
+The smoke runs the real CLI entry the way the installed script does:
+`ELECTRON_RUN_AS_NODE=1 <electron> out/main/cli.js --app-dir <projectRoot>
+<args>` with the same `HYPERTEXT_USER_DATA` as the app, so it finds the
+app's socket. `--app-dir` only matters on a cold start (it launches
+`electron <projectRoot>`); in the smoke the app is already up. Standard
+input goes through `child.stdin.end(text)`. A `--wait` call is a promise
+that must still be pending after the tab opens and resolve after
+`close-tab`; race it against a timeout rather than awaiting it outright.
 
 ## Known noise
 

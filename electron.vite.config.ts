@@ -1,3 +1,4 @@
+import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
@@ -9,9 +10,16 @@ export default defineConfig({
         // The search worker is its own entry so main can spawn it by path.
         input: {
           index: resolve('src/main/index.ts'),
-          searchWorker: resolve('src/main/searchWorker.ts')
+          searchWorker: resolve('src/main/searchWorker.ts'),
+          // The `hypertext` command, run by the app binary in Node mode.
+          cli: resolve('src/main/cli.ts')
         }
       }
+    },
+    define: {
+      __APP_VERSION__: JSON.stringify(
+        (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version
+      )
     }
   },
   preload: {},

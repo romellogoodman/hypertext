@@ -62,6 +62,20 @@ export interface Backup {
   savedAt: number
 }
 
+/** What the `hypertext` command asked for, classified by main (see cliServer.ts). */
+export interface CliOpenRequest {
+  id: number
+  paths: Array<{
+    path: string
+    kind: 'directory' | 'file' | 'missing'
+    line?: number
+    column?: number
+  }>
+  /** Text piped on standard input, to open as an untitled buffer. */
+  untitled: string | null
+  reveal: boolean
+}
+
 export type IndentAction =
   'spaces-2' | 'spaces-4' | 'spaces-8' | 'tabs' | 'convert-to-spaces' | 'convert-to-tabs' | 'detect'
 
@@ -144,6 +158,16 @@ export interface HypertextApi {
   /** Main asks for a last backup write before the window closes; answer with `backupsFlushed`. */
   onFlushBackups(callback: () => void): () => void
   backupsFlushed(): void
+  /** True when the app was started by the `hypertext` command, which sends what to open. */
+  launchedFromCli(): Promise<boolean>
+  /** The renderer has booted and can take `cli-open` requests. */
+  rendererReady(): void
+  onCliOpen(callback: (request: CliOpenRequest) => void): () => void
+  cliOpened(id: number, opened: string[]): void
+  /** Every open tab path, whenever the set changes (`--wait` watches it). */
+  reportOpenPaths(paths: string[]): void
+  /** Put the `hypertext` command on PATH. Resolves to a message for the status bar. */
+  installCli(): Promise<string>
   onContextAction(callback: (action: ContextAction) => void): () => void
   /** Synchronous native dialog. True means the user chose to discard unsaved changes. */
   confirmDiscard(count: number): boolean

@@ -7,16 +7,13 @@ search across files, and git status. No extensions.
 
 ## What you get
 
-- **Folder tree** in the left sidebar, lazily loaded, dotfiles first, with
-  small type badges (TS, JS, MD, ...) instead of icon packs. Hide it with `⌘B`.
-  Long names shorten before the extension (`very-long-na….tsx`), single-child
-  folder chains fold into one row (`src / main / java`), indent guides show
-  while you hover, and the folders above the open file open on their own
-  (`⌥⌘E` also focuses its row). Tab into the tree and use the arrow keys:
-  Right opens a folder, Left closes it or jumps to its parent. Drag a file or
-  folder onto another folder to move it.
-  It watches the folder, so files created or removed elsewhere show up on
-  their own.
+- **Folder tree** in the left sidebar, with small type badges (TS, JS, MD,
+  ...) instead of icon packs. It watches the folder, so files created or
+  removed elsewhere show up on their own. Long names shorten before the
+  extension, single-child folder chains fold into one row (`src / main /
+java`), the folders above the open file open on their own, and you can
+  drag a file onto a folder to move it. Tab into the tree for arrow-key
+  navigation. `⌘B` hides it.
 - **Tabs** for open files. Each keeps its edits and undo history until closed.
 - **Split panes.** Drag a tab to an edge of the editor to split there, or onto
   another pane's tab strip to move it. `⌘\` and `⌥⌘\` split right and down.
@@ -91,6 +88,25 @@ search across files, and git status. No extensions.
 Closing a tab with unsaved changes asks first. Opening a different folder
 switches to that folder's remembered tabs and panes.
 
+## Command line
+
+Help > Install 'hypertext' Command in PATH puts a `hypertext` command on
+your PATH (Homebrew's bin if it is there, else `~/.local/bin`). Then:
+
+```bash
+hypertext .                  # open this folder in the running window
+hypertext src/index.ts:42:7  # open a file at a line and column
+hypertext notes.md           # a file that does not exist yet, created on save
+git diff | hypertext -       # read standard input into an untitled buffer
+hypertext --wait file.txt    # come back when the tab closes
+hypertext --reveal file.txt  # and select it in the sidebar
+```
+
+`git config --global core.editor "hypertext --wait"` makes it your git
+editor. A file from another folder opens in the current window without
+switching folders; with no folder open, its folder opens first.
+`hypertext --help` lists the rest.
+
 ## Running from source
 
 ```bash
@@ -114,10 +130,8 @@ npm run perf boot      # timings and memory for three warm launches
 ```
 
 The smoke test opens a temp copy of `scripts/fixture` (made into a git repo)
-and drives the real window through 26 steps: the tree, tabs, context-menu
-create/rename/delete, edits and saves, files changing on disk, git tints,
-the command bar, search and replace, splits and tab dragging, themes, and
-files handed over by the OS. Screenshots land in `out/smoke/`. Build first.
+and drives the real window through every feature, from the tree and tabs to
+hot exit and the command line. Screenshots land in `out/smoke/`. Build first.
 
 Notes for coding agents live in `CLAUDE.md` and `agent_docs/`.
 
