@@ -87,6 +87,11 @@ const page = await app.firstWindow()
   with `page.mouse.move/down/move/up`.
 - **Files changing outside the app**: just write them with `fs` from the
   test; the watcher is real.
+- **Tab drops** should target a tab element, not a position in the strip.
+  The strip scrolls once it overflows, which happens on CI's 1200 px window
+  well before it does locally, and a strip-relative offset then lands on a
+  half-hidden tab. `locator.dragTo(tab, { targetPosition })` scrolls the tab
+  into view first.
 - **Git**: `copyFixture()` turns the temp folder into a repo with one commit
   so the branch and untracked tints have something to show.
 

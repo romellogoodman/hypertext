@@ -678,11 +678,15 @@ try {
       if (widthAfter > widthBefore - 100)
         throw new Error(`sash did not resize: ${widthBefore} -> ${widthAfter}`)
 
-      await page.dragAndDrop(
-        '.editor-group:has(.tab[title$="index.ts"]) .tab[title$="index.ts"]',
-        '.editor-group .tabs',
-        { targetPosition: { x: 8, y: 12 } }
-      )
+      // Drop on the first tab itself, not at the strip's left edge: with many
+      // tabs and a small window (CI) the strip is scrolled, and x=8 of the
+      // strip is past the midpoint of a half-hidden tab. Playwright scrolls
+      // the target tab into view before dropping.
+      await page
+        .locator('.editor-group:has(.tab[title$="index.ts"]) .tab[title$="index.ts"]')
+        .dragTo(page.locator('.editor-group').first().locator('.tab').first(), {
+          targetPosition: { x: 4, y: 12 }
+        })
       await page.waitForFunction(
         () => document.querySelectorAll('.editor-group').length === 1,
         null,
