@@ -9,6 +9,7 @@ import { type DirGitStatus, GitDecorations, NO_GIT } from './git'
 class WorkspaceStore {
   git: GitDecorations = NO_GIT
   private dirVersions = new Map<string, number>()
+  private fileVersions = new Map<string, number>()
   private listeners = new Set<() => void>()
 
   subscribe = (listener: () => void): (() => void) => {
@@ -30,9 +31,20 @@ class WorkspaceStore {
     return this.dirVersions.get(path) ?? 0
   }
 
+  /** A file changed on disk. Viewers showing it reload; nothing else subscribes. */
+  bumpFiles(paths: string[]): void {
+    for (const path of paths) this.fileVersions.set(path, (this.fileVersions.get(path) ?? 0) + 1)
+    this.emit()
+  }
+
+  fileVersion(path: string): number {
+    return this.fileVersions.get(path) ?? 0
+  }
+
   reset(): void {
     this.git = NO_GIT
     this.dirVersions = new Map()
+    this.fileVersions = new Map()
     this.emit()
   }
 
@@ -62,4 +74,9 @@ export function useDirVersions(path: string, folded: DirEntry[]): number {
 
 export function useGit(): GitDecorations {
   return useSyncExternalStore(workspaceStore.subscribe, () => workspaceStore.git)
+}
+
+/** How many times a file has changed on disk since the folder opened. */
+export function useFileVersion(path: string): number {
+  return useSyncExternalStore(workspaceStore.subscribe, () => workspaceStore.fileVersion(path))
 }

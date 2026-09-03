@@ -1,4 +1,4 @@
-import { GitBranch } from 'react-feather'
+import { Code, Eye, GitBranch } from 'react-feather'
 import type { ThemeInfo } from '../lib/monaco'
 import { displayName, isVirtual, relativeTo } from '../lib/paths'
 import { useGit } from '../lib/workspaceStore'
@@ -10,6 +10,9 @@ interface Props {
   language: string | null
   /** Active buffer's indentation, or null when nothing is open. */
   indent: { insertSpaces: boolean; tabSize: number } | null
+  /** For a Markdown tab, what it shows now; null for anything else. */
+  markdownMode: 'editor' | 'preview' | null
+  onTogglePreview: () => void
   notice: string | null
   themeId: string
   themes: ThemeInfo[]
@@ -22,6 +25,8 @@ export function StatusBar({
   isDirty,
   language,
   indent,
+  markdownMode,
+  onTogglePreview,
   notice,
   themeId,
   themes,
@@ -63,6 +68,25 @@ export function StatusBar({
           </button>
         )}
         {language && <span className="language">{language}</span>}
+        {markdownMode && (
+          <button
+            type="button"
+            className="statusbar-item preview-toggle"
+            title={
+              markdownMode === 'preview'
+                ? 'Back to the editor (⌘⇧V)'
+                : 'Show the rendered page (⌘⇧V)'
+            }
+            onClick={onTogglePreview}
+          >
+            {markdownMode === 'preview' ? (
+              <Code size={12} strokeWidth={2} aria-hidden="true" />
+            ) : (
+              <Eye size={12} strokeWidth={2} aria-hidden="true" />
+            )}
+            {markdownMode === 'preview' ? 'Edit' : 'Preview'}
+          </button>
+        )}
         <label className="theme-picker">
           <span className="visually-hidden">Theme</span>
           <select

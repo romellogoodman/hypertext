@@ -19,6 +19,7 @@ export type CommandId =
   | 'focus-group-right'
   | 'focus-group-up'
   | 'focus-group-down'
+  | 'toggle-preview'
   | 'reveal-in-finder'
   | 'copy-path'
   | 'copy-relative-path'
@@ -158,6 +159,13 @@ export const COMMANDS: readonly Command[] = [
     accelerator: 'CmdOrCtrl+Alt+Down',
     menu: 'view',
     group: 4
+  },
+  {
+    id: 'toggle-preview',
+    label: 'Toggle Markdown Preview',
+    accelerator: 'CmdOrCtrl+Shift+V',
+    menu: 'view',
+    group: 5
   },
   { id: 'quick-open', label: 'Go to File…', accelerator: 'CmdOrCtrl+P', menu: 'go', group: 1 },
   {

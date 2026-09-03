@@ -57,6 +57,9 @@ import { StatusBar } from './components/StatusBar'
 import { CommandBar, type PaletteCommand } from './components/CommandBar'
 import { EmptyState } from './components/EmptyState'
 import { ShortcutsSheet } from './components/ShortcutsSheet'
+import { FileViewer } from './components/FileViewer'
+import { MarkdownView } from './components/MarkdownView'
+import { isMarkdown, viewerKind } from '@shared/viewers'
 
 const buffers = new BufferStore()
 
@@ -115,6 +118,8 @@ export default function App(): React.JSX.Element {
   )
   const [dragging, setDragging] = useState<TabDrag | null>(null)
   const [revealFocus, setRevealFocus] = useState<{ tick: number; path: string } | null>(null)
+  // Markdown tabs currently showing the rendered preview instead of the editor.
+  const [previewPaths, setPreviewPaths] = useState<ReadonlySet<string>>(() => new Set())
 
   // The root the workspace events should match. A ref because events can
   // arrive before React has re-rendered with the new root.
@@ -248,8 +253,11 @@ export default function App(): React.JSX.Element {
         await Promise.all(
           allOpenPaths(saved).map(async (path) => {
             try {
-              if (!buffers.get(path))
+              if (viewerKind(path)) {
+                if ((await window.api.inspectPath(path)) !== 'file') failed.add(path)
+              } else if (!buffers.get(path)) {
                 buffers.open(path, await window.api.readFile(path), indentationFor())
+              }
             } catch {
               failed.add(path)
             }
@@ -338,10 +346,12 @@ export default function App(): React.JSX.Element {
   )
 
   // Files changed on disk: reload clean buffers silently, flag dirty ones.
+  // Viewers (images, PDFs) subscribe to the version bump and reload.
   useEffect(
     () =>
       window.api.onWorkspaceEvent((event) => {
         if (event.type !== 'files-changed' || event.root !== rootRef.current) return
+        workspaceStore.bumpFiles(event.paths)
         for (const path of event.paths) {
           if (!buffers.get(path)) continue
           window.api.readFile(path).then(
@@ -367,10 +377,11 @@ export default function App(): React.JSX.Element {
     }
   }, [root])
 
+  // Images and PDFs open as viewer tabs with no buffer behind them.
   const openFile = useCallback(
     async (path: string, groupId?: string) => {
       setNotice(null)
-      if (!(await ensureBuffer(path))) return
+      if (!viewerKind(path) && !(await ensureBuffer(path))) return
       setLayout((current) => openInGroup(current, groupId ?? current.activeGroup, path))
       setRecent((list) => [path, ...list.filter((candidate) => candidate !== path)].slice(0, 50))
     },
@@ -598,6 +609,12 @@ export default function App(): React.JSX.Element {
         setClosedTabs((stack) =>
           [...stack.filter((candidate) => candidate !== path), path].slice(-20)
         )
+        setPreviewPaths((current) => {
+          if (!current.has(path)) return current
+          const next = new Set(current)
+          next.delete(path)
+          return next
+        })
       }
     },
     [layout]
@@ -1120,6 +1137,7 @@ export default function App(): React.JSX.Element {
       await window.api.renamePath(from, to)
       const mapping = new Map(affected.map((open) => [open, to + open.slice(from.length)]))
       for (const [oldPath, newPath] of mapping) {
+        if (viewerKind(oldPath)) continue
         const content = buffers.get(oldPath)?.getValue() ?? ''
         buffers.close(oldPath)
         buffers.open(newPath, content, indentationFor())
@@ -1128,6 +1146,7 @@ export default function App(): React.JSX.Element {
       setLayout((current) => remapPaths(current, remap))
       setRecent((list) => list.map(remap))
       setClosedTabs((stack) => stack.map(remap))
+      setPreviewPaths((current) => new Set([...current].map(remap)))
     },
     [openPaths, indentationFor]
   )
@@ -1198,6 +1217,22 @@ export default function App(): React.JSX.Element {
       }),
     [deletePath, showSearch]
   )
+
+  // Toggle Markdown Preview: the active Markdown tab shows the rendered
+  // page instead of the editor, and back. Coming back refocuses the editor
+  // once it is visible again.
+  const togglePreview = useCallback(() => {
+    if (!activePath || !isMarkdown(activePath)) return
+    const path = activePath
+    const showing = previewPaths.has(path)
+    setPreviewPaths((current) => {
+      const next = new Set(current)
+      if (showing) next.delete(path)
+      else next.add(path)
+      return next
+    })
+    if (showing) window.setTimeout(() => activeEditor()?.focus(), 0)
+  }, [activePath, previewPaths, activeEditor])
 
   // Every command, whether it came from a menu accelerator or the palette.
   const runCommand = useCallback(
@@ -1301,6 +1336,9 @@ export default function App(): React.JSX.Element {
         case 'keyboard-shortcuts':
           setSheetOpen((open) => !open)
           break
+        case 'toggle-preview':
+          togglePreview()
+          break
         case 'open-settings':
           openSettingsTab()
           break
@@ -1327,6 +1365,7 @@ export default function App(): React.JSX.Element {
       openBar,
       showSearch,
       openSettingsTab,
+      togglePreview,
       activeEditor,
       activePath,
       closedTabs,
@@ -1441,7 +1480,9 @@ export default function App(): React.JSX.Element {
   const appClass = ['app', isMac && 'is-mac', !sidebarVisible && 'sidebar-hidden']
     .filter(Boolean)
     .join(' ')
-  const showEmpty = groupIds.length === 1 && !activeModel && activePath !== SETTINGS_PATH
+  const activeViewer = activePath ? viewerKind(activePath) : null
+  const showEmpty =
+    groupIds.length === 1 && !activeModel && activePath !== SETTINGS_PATH && !activeViewer
 
   return (
     <WorkspaceContext.Provider value={workspace}>
@@ -1492,21 +1533,41 @@ export default function App(): React.JSX.Element {
                   renderGroup={(id) => {
                     const group = layout.groups[id]
                     if (!group) return null
+                    const active = group.active
+                    const model = active ? buffers.get(active) : null
+                    const kind = active ? viewerKind(active) : null
+                    let view: React.ReactNode = null
+                    if (active === SETTINGS_PATH) {
+                      view = (
+                        <SettingsView
+                          settings={settings}
+                          onChange={changeSettings}
+                          onOpenFile={() => void openSettingsFile()}
+                        />
+                      )
+                    } else if (active && kind) {
+                      view = <FileViewer key={active} path={active} kind={kind} />
+                    } else if (active && model && previewPaths.has(active)) {
+                      view = (
+                        <MarkdownView
+                          key={active}
+                          path={active}
+                          model={model}
+                          runtime={runtime}
+                          themeId={themeId}
+                          onOpenFile={(target) => void openFile(target)}
+                        />
+                      )
+                    }
                     return (
                       <EditorGroup
                         key={id}
                         group={group}
                         active={id === layout.activeGroup}
                         multiple={groupIds.length > 1}
-                        model={group.active ? buffers.get(group.active) : null}
+                        model={model}
                         settings={settings}
-                        settingsView={
-                          <SettingsView
-                            settings={settings}
-                            onChange={changeSettings}
-                            onOpenFile={() => void openSettingsFile()}
-                          />
-                        }
+                        view={view}
                         dirty={dirty}
                         conflicts={conflicts}
                         onActivate={() => setActiveGroup(id)}
@@ -1558,7 +1619,15 @@ export default function App(): React.JSX.Element {
           root={root}
           activePath={activePath}
           isDirty={activePath !== null && dirty.has(activePath)}
-          language={activeModel ? languageDisplayName(activeModel.getLanguageId()) : null}
+          language={
+            activeModel
+              ? languageDisplayName(activeModel.getLanguageId())
+              : activeViewer === 'image'
+                ? 'Image'
+                : activeViewer === 'pdf'
+                  ? 'PDF'
+                  : null
+          }
           indent={
             activeModel && indentVersion >= 0
               ? {
@@ -1567,6 +1636,14 @@ export default function App(): React.JSX.Element {
                 }
               : null
           }
+          markdownMode={
+            activePath && isMarkdown(activePath)
+              ? previewPaths.has(activePath)
+                ? 'preview'
+                : 'editor'
+              : null
+          }
+          onTogglePreview={togglePreview}
           notice={
             notice ??
             (activePath && conflicts.has(activePath)

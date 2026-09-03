@@ -3,8 +3,9 @@
 A small Electron text editor in the shape of VS Code's core: open a folder,
 browse it in the sidebar, edit in Monaco with real TextMate highlighting and
 Shiki's bundled themes, with tabs and split panes, a Cmd+P command bar,
-search across files, and git status in the tree. No extensions; the only
-settings are one JSON file with a small form over it (`Cmd+,`).
+search across files, and git status in the tree. Images and PDFs open in a
+viewer, and Markdown has a preview. No extensions; the only settings are one
+JSON file with a small form over it (`Cmd+,`).
 
 ## Why it looks like this
 
@@ -29,7 +30,9 @@ Electron 39, electron-vite, React 19, TypeScript, npm. Three contexts:
 - `src/shared/types.ts` holds the types both sides share (`HypertextApi`).
 
 The renderer never touches the filesystem directly. New file operations go in
-`src/main/fs.ts`, through `assertInsideRoot`, then into `HypertextApi`.
+`src/main/fs.ts`, through `assertInsideRoot`, then into `HypertextApi`. The
+viewers' `hypertext-file:` scheme (`src/main/viewerProtocol.ts`) is the one
+other way bytes reach the renderer, behind the same check.
 
 Read the relevant doc before working in an area:
 

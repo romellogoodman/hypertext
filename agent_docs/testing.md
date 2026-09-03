@@ -132,6 +132,12 @@ in `scripts/smoke.mjs`. Anything else that appears there is a real problem.
 
 - Prefer DOM the app renders for people: `.tab.active .tab-name`,
   `.statusbar .branch`, `.search-status`, `.tab.conflict`, `.node.git-untracked`.
+- Viewers: an image is `.image-viewer img` (wait for `naturalWidth`) with
+  its size in `.viewer-caption`; a PDF is `.pdf-frame`, whose contents
+  Playwright cannot read, so check the screenshot; the Markdown preview is
+  `.markdown-body`, toggled with the `toggle-preview` menu item or the
+  status bar's `.preview-toggle` button, and its fences carry `pre.shiki`
+  once highlighted.
 - Monaco specifics: the cursor line is
   `.line-numbers.active-line-number`; a selection exists when
   `.monaco-editor .selected-text` does; tokenization has happened when

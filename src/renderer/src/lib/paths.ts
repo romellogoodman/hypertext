@@ -38,3 +38,18 @@ export const SETTINGS_PATH = 'settings:'
 export function isVirtual(path: string): boolean {
   return isUntitled(path) || path === SETTINGS_PATH
 }
+
+/** Resolve a relative link against a directory the way a browser would, without touching the disk. */
+export function resolveRelative(dir: string, relative: string): string {
+  if (relative.startsWith('/')) return relative
+  const parts = dir.split('/')
+  for (const part of relative.split('/')) {
+    if (part === '' || part === '.') continue
+    if (part === '..') {
+      if (parts.length > 1) parts.pop()
+    } else {
+      parts.push(part)
+    }
+  }
+  return parts.join('/') || '/'
+}

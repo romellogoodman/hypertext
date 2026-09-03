@@ -14,6 +14,7 @@ import { deleteBackup, listBackups, writeBackup } from './backups'
 import { installCli } from './cliInstall'
 import { startCliServer } from './cliServer'
 import { addRecent, loadRecent } from './recent'
+import { registerViewerScheme, serveViewerFiles } from './viewerProtocol'
 import {
   cancelSearch,
   replaceInFiles,
@@ -360,6 +361,9 @@ if (process.env.HYPERTEXT_USER_DATA)
 // plain `open -a`, or the binary run again) hands its arguments to the
 // first and exits. The `hypertext` command uses the socket in cliServer.ts
 // instead, which also carries line numbers, --wait and standard input.
+// Images and PDFs reach the renderer through this scheme (viewerProtocol.ts).
+registerViewerScheme()
+
 const primary = app.requestSingleInstanceLock()
 if (!primary) app.quit()
 app.on('second-instance', (_event, argv, cwd) => {
@@ -388,6 +392,7 @@ app.whenReady().then(async () => {
 
   installMenu()
   registerIpc()
+  serveViewerFiles()
   startCliServer(windowForRequests)
   createWindow()
 

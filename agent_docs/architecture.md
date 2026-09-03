@@ -232,6 +232,37 @@ the editor shows it. Replace All confirms, applies the same regex to open
 buffers as an undoable edit and saves them, then asks main to rewrite the
 closed files.
 
+## Viewers: images, PDFs, Markdown preview
+
+Files the editor cannot show as text open in a viewer instead of a buffer.
+`src/shared/viewers.ts` decides by extension (`viewerKind`: images and PDF)
+and holds the scheme both sides agree on. A viewer tab is an ordinary path
+in the layout with no model behind it; `openFile` skips `ensureBuffer` for
+it, `restoreLayout` checks it still exists with `inspectPath`, and move,
+close, and hot exit leave it alone because it is never dirty.
+
+- The renderer loads the bytes through `hypertext-file://local/<path>`,
+  served by `src/main/viewerProtocol.ts` with `protocol.handle`. Every
+  request passes `insideRoot`, so the viewer can show only what a file
+  operation could read. The renderer's Content Security Policy allows the
+  scheme for images and frames only.
+- `components/FileViewer.tsx`: images fit the pane and a click shows them
+  at actual size; PDFs are Chromium's own viewer in an iframe, which is why
+  page navigation and search inside a PDF come for free. While the PDF has
+  focus its viewer takes the keyboard, so app shortcuts need a click
+  outside it first.
+- A `files-changed` event bumps `workspaceStore.fileVersion` for each
+  path; a viewer showing that path appends it to the URL and reloads.
+- Markdown files stay text. Toggle Markdown Preview (`⌘⇧V`, or the
+  Preview/Edit button in the status bar) swaps the active tab between the
+  editor and `components/MarkdownView.tsx`, which
+  renders the buffer (so unsaved edits show) with `marked`, sanitizes it
+  with DOMPurify, colors fenced code with the editor's Shiki highlighter
+  once the grammar is loaded, routes relative images through the scheme,
+  opens relative links as tabs, and hands other links to the browser. The
+  set of tabs in preview lives in `App.tsx` (`previewPaths`) and is not
+  persisted.
+
 ## Security boundary
 
 `src/main/fs.ts` keeps a single `root` and rejects any path outside it,
@@ -244,7 +275,9 @@ below the root they were opened with. Adding a file operation means adding
 it to `fs.ts` first, then to `HypertextApi`.
 
 Files over 20 MB and files with a null byte in the first 8 KB are refused
-with an error; the renderer shows the message in the status bar.
+with an error; the renderer shows the message in the status bar. Images and
+PDFs never reach `readFile`: they stream through the `hypertext-file:`
+scheme, which applies the same root check (see "Viewers").
 
 ## Renderer state
 

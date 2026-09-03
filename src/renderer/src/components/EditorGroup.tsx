@@ -4,7 +4,6 @@ import type { Group, Side } from '../lib/layout'
 import { Tabs, type TabDrag } from './Tabs'
 import { EditorPane } from './EditorPane'
 import type { Settings } from '@shared/settings'
-import { SETTINGS_PATH } from '../lib/paths'
 
 export type DropZone = Side | 'center'
 
@@ -15,8 +14,8 @@ interface Props {
   multiple: boolean
   model: monaco.editor.ITextModel | null
   settings: Settings
-  /** Rendered instead of the editor when the Settings tab is active. */
-  settingsView: React.ReactNode
+  /** Rendered instead of the editor: the Settings tab, an image or PDF viewer, a Markdown preview. */
+  view: React.ReactNode | null
   dirty: Set<string>
   conflicts: Set<string>
   dragging: TabDrag | null
@@ -56,7 +55,7 @@ export function EditorGroup({
   multiple,
   model,
   settings,
-  settingsView,
+  view,
   dirty,
   conflicts,
   dragging,
@@ -97,13 +96,8 @@ export function EditorGroup({
         onDragEnd={onDragEnd}
         onDropTab={onDropTab}
       />
-      {group.active === SETTINGS_PATH && settingsView}
-      <EditorPane
-        model={model}
-        settings={settings}
-        hidden={group.active === SETTINGS_PATH}
-        onReady={handleReady}
-      />
+      {view}
+      <EditorPane model={model} settings={settings} hidden={view !== null} onReady={handleReady} />
       {dragging && (
         <div
           className="drop-overlay"

@@ -940,6 +940,70 @@ try {
     )
   })
 
+  await step('shows an image in a viewer', async () => {
+    await expandNode('docs')
+    await clickNode('diagram.png')
+    await page.waitForFunction(
+      () => {
+        const img = document.querySelector('.image-viewer img')
+        return img instanceof HTMLImageElement && img.complete && img.naturalWidth === 64
+      },
+      null,
+      { timeout: 10_000 }
+    )
+    const caption = await page.locator('.viewer-caption').textContent()
+    if (!caption.includes('64 × 48')) throw new Error(`caption: ${caption}`)
+    const language = await page.locator('.statusbar .language').textContent()
+    if (language !== 'Image') throw new Error(`language is ${language}`)
+    await shot('04i-image')
+  })
+
+  await step("shows a PDF in Chromium's viewer", async () => {
+    await clickNode('spec.pdf')
+    await page.waitForSelector('.pdf-frame', { timeout: 10_000 })
+    const src = await page.locator('.pdf-frame').getAttribute('src')
+    if (!src.startsWith('hypertext-file://')) throw new Error(`frame src: ${src}`)
+    // The viewer lives in a plugin frame Playwright cannot read; give it a
+    // moment to paint and check the screenshot.
+    await page.waitForTimeout(1_500)
+    await shot('04j-pdf')
+  })
+
+  await step('toggles a Markdown preview in the same tab', async () => {
+    await clickNode('README.md')
+    await page.waitForFunction(
+      () => document.querySelector('.tab.active .tab-name')?.textContent === 'README.md',
+      null,
+      { timeout: 5_000 }
+    )
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('toggle-preview').click()
+    )
+    await page.waitForFunction(
+      () => document.querySelector('.markdown-body h1')?.textContent === 'Fixture project',
+      null,
+      { timeout: 10_000 }
+    )
+    // The fence is highlighted by Shiki once its grammar has loaded.
+    await page.waitForFunction(
+      () => document.querySelector('.markdown-body pre.shiki') !== null,
+      null,
+      { timeout: 10_000 }
+    )
+    await shot('04k-markdown-preview')
+    // Back through the status bar button, which reads Edit while previewing.
+    const toggle = page.locator('.statusbar .preview-toggle')
+    if ((await toggle.textContent()) !== 'Edit') throw new Error('toggle should read Edit')
+    await toggle.click()
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('.markdown-body') &&
+        document.querySelector('.editor-group.active .editor:not([hidden])') !== null,
+      null,
+      { timeout: 5_000 }
+    )
+  })
+
   await step('opens a file handed over by the OS (Dock drop, Open With)', async () => {
     const other = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-other-'))
     const file = path.join(other, 'hello.md')
