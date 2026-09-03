@@ -114,6 +114,7 @@ export default function App(): React.JSX.Element {
     null
   )
   const [dragging, setDragging] = useState<TabDrag | null>(null)
+  const [revealFocus, setRevealFocus] = useState<{ tick: number; path: string } | null>(null)
 
   // The root the workspace events should match. A ref because events can
   // arrive before React has re-rendered with the new root.
@@ -991,6 +992,44 @@ export default function App(): React.JSX.Element {
     setTreeEditError(null)
   }, [])
 
+  // Rename or move something on disk and follow it in every open tab,
+  // keeping content and undo history. Shared by the inline rename and by
+  // dropping a row onto a folder.
+  const movePath = useCallback(
+    async (from: string, to: string) => {
+      const affected = openPaths.filter((open) => open === from || open.startsWith(from + '/'))
+      if (affected.some((open) => buffers.isDirty(open))) {
+        throw new Error('Save your changes first')
+      }
+      await window.api.renamePath(from, to)
+      const mapping = new Map(affected.map((open) => [open, to + open.slice(from.length)]))
+      for (const [oldPath, newPath] of mapping) {
+        const content = buffers.get(oldPath)?.getValue() ?? ''
+        buffers.close(oldPath)
+        buffers.open(newPath, content, indentationFor())
+      }
+      const remap = (candidate: string): string => mapping.get(candidate) ?? candidate
+      setLayout((current) => remapPaths(current, remap))
+      setRecent((list) => list.map(remap))
+      setClosedTabs((stack) => stack.map(remap))
+    },
+    [openPaths, indentationFor]
+  )
+
+  const dropOnFolder = useCallback(
+    async (from: string, toDir: string) => {
+      try {
+        await movePath(from, `${toDir}/${basename(from)}`)
+        setNotice(
+          `Moved ${basename(from)} to ${toRelative(rootRef.current, toDir) || basename(toDir)}`
+        )
+      } catch (error) {
+        setNotice(`Move failed: ${fsErrorMessage(error)}`)
+      }
+    },
+    [movePath]
+  )
+
   // New File, New Folder, and Rename all end here with the typed name.
   const submitTreeEdit = useCallback(
     async (name: string) => {
@@ -1001,25 +1040,7 @@ export default function App(): React.JSX.Element {
       }
       try {
         if (treeEdit.kind === 'rename') {
-          const from = treeEdit.path
-          const to = `${dirname(from)}/${name}`
-          const affected = openPaths.filter((open) => open === from || open.startsWith(from + '/'))
-          if (affected.some((open) => buffers.isDirty(open))) {
-            setTreeEditError('Save your changes before renaming')
-            return
-          }
-          await window.api.renamePath(from, to)
-          // Move open tabs to their new paths, keeping content and history.
-          const mapping = new Map(affected.map((open) => [open, to + open.slice(from.length)]))
-          for (const [oldPath, newPath] of mapping) {
-            const content = buffers.get(oldPath)?.getValue() ?? ''
-            buffers.close(oldPath)
-            buffers.open(newPath, content)
-          }
-          const remap = (candidate: string): string => mapping.get(candidate) ?? candidate
-          setLayout((current) => remapPaths(current, remap))
-          setRecent((list) => list.map(remap))
-          setClosedTabs((stack) => stack.map(remap))
+          await movePath(treeEdit.path, `${dirname(treeEdit.path)}/${name}`)
         } else {
           const target = `${treeEdit.parent}/${name}`
           if (treeEdit.kind === 'new-folder') {
@@ -1035,7 +1056,7 @@ export default function App(): React.JSX.Element {
         setTreeEditError(fsErrorMessage(error))
       }
     },
-    [treeEdit, openPaths, openFile]
+    [treeEdit, movePath, openFile]
   )
 
   useEffect(
@@ -1135,8 +1156,12 @@ export default function App(): React.JSX.Element {
           setSidebarVisible((visible) => !visible)
           break
         case 'show-explorer':
+        case 'reveal-in-sidebar':
           setSidebarVisible(true)
           setSidebarView('explorer')
+          if (activePath) {
+            setRevealFocus((current) => ({ tick: (current?.tick ?? 0) + 1, path: activePath }))
+          }
           break
         case 'find-in-files': {
           const editor = activeEditor()
@@ -1266,9 +1291,12 @@ export default function App(): React.JSX.Element {
       edit: treeEdit,
       editError: treeEditError,
       onEditSubmit: (name: string) => void submitTreeEdit(name),
-      onEditCancel: cancelTreeEdit
+      onEditCancel: cancelTreeEdit,
+      revealPath:
+        activePath && isInside(root, activePath) && !isVirtual(activePath) ? activePath : null,
+      revealFocus
     }),
-    [root, treeEdit, treeEditError, submitTreeEdit, cancelTreeEdit]
+    [root, treeEdit, treeEditError, submitTreeEdit, cancelTreeEdit, activePath, revealFocus]
   )
   const recentRelative = useMemo(() => recent.map((path) => toRelative(root, path)), [recent, root])
   const appClass = ['app', isMac && 'is-mac', !sidebarVisible && 'sidebar-hidden']
@@ -1309,6 +1337,7 @@ export default function App(): React.JSX.Element {
             activePath={activePath}
             dirty={dirty}
             onOpenFile={(path) => void openFile(path)}
+            onMovePath={(from, toDir) => void dropOnFolder(from, toDir)}
           />
         )}
         {sidebarVisible && !root && <aside className="sidebar" />}

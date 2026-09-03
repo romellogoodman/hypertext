@@ -75,6 +75,15 @@ const page = await app.firstWindow()
   from `app.evaluate(({ BrowserWindow }, payload) => ...)`.
 - **OS hand-offs** (Dock drop, Open With) are simulated with
   `app.evaluate(({ app }) => app.emit('open-file', { preventDefault() {} }, path))`.
+- **Tree rows** carry `data-path`, `data-dir`, and `data-expanded`. Root
+  rows are `ul[role="tree"] > li > .node`; a file's label is split into
+  `.stem` and `.ext`, a folded chain into several `.stem`s, so match names
+  on `.name` (its text is `deep/a/b` for a chain). Keyboard steps focus
+  `.sidebar-body:not([hidden])` first (the body hands focus to a row) and
+  read `document.activeElement`. Moving a file is `source.dragTo(folderRow)`;
+  the drop is real, so check the disk afterwards. Open folders with
+  `expandNode(name)`, not `clickNode`: the active file's folders open on
+  their own, and clicking an open folder closes it.
 - **Tree rows** are located by their label:
   `page.locator('.node', { has: page.locator('.name', { hasText: /^index\.ts$/ }) })`.
   `locator.click()` waits for the row to exist, which is how the smoke waits

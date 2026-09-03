@@ -13,6 +13,10 @@ export interface WorkspaceContextValue {
   editError: string | null
   onEditSubmit: (name: string) => void
   onEditCancel: () => void
+  /** File whose folders should be open: the active file, when it is in the tree. */
+  revealPath: string | null
+  /** Set by Reveal in Sidebar: the row for `path` takes focus once per tick. */
+  revealFocus: { tick: number; path: string } | null
 }
 
 export const WorkspaceContext = createContext<WorkspaceContextValue>({
@@ -20,7 +24,9 @@ export const WorkspaceContext = createContext<WorkspaceContextValue>({
   edit: null,
   editError: null,
   onEditSubmit: () => {},
-  onEditCancel: () => {}
+  onEditCancel: () => {},
+  revealPath: null,
+  revealFocus: null
 })
 
 export function useWorkspace(): WorkspaceContextValue {

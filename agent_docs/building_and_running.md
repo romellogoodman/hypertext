@@ -20,7 +20,8 @@ Open a folder from the command line with `electron . <dir>` or, after
 
 Typecheck and lint catch most mistakes, but the editor only proves itself in
 a window. `scripts/smoke.mjs` launches the **built** app with Playwright and
-drives it through 34 steps (tree, tabs and the tab menu, context-menu
+drives it through 40 steps (tree with keyboard navigation, reveal, folded
+folder chains and drag-to-move, tabs and the tab menu, context-menu
 create/rename/delete, edit and save, untitled buffers and Save As, the
 indentation menu, the Settings tab and autosave, files changing on disk, git
 tints, command bar, Open Recent and Open File, search and Replace All,

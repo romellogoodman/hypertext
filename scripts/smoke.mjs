@@ -58,6 +58,15 @@ async function shot(name) {
   console.log(`     screenshot ${file}`)
 }
 
+/** Open the folder row named `name` if it is closed (clicking an open one would close it). */
+async function expandNode(name) {
+  const row = page.locator('.node[data-dir="true"]', {
+    has: page.locator('.stem', { hasText: new RegExp(`^${name}$`) })
+  })
+  await row.first().waitFor({ timeout: 10_000 })
+  if ((await row.first().getAttribute('data-expanded')) === 'false') await row.first().click()
+}
+
 /** Click the tree row whose label is exactly `name`. */
 async function clickNode(name) {
   const row = page.locator('.node', {
@@ -111,7 +120,7 @@ try {
   })
 
   await step('opens a TypeScript file with Shiki highlighting', async () => {
-    await clickNode('src')
+    await expandNode('src')
     await clickNode('index.ts')
     await page.waitForSelector('.monaco-editor .view-lines', { timeout: 15_000 })
     await page.waitForFunction(
@@ -134,7 +143,7 @@ try {
   })
 
   await step('routes .tsx to the tsx grammar', async () => {
-    await clickNode('components')
+    await expandNode('components')
     await clickNode('Greeting.tsx')
     await page.waitForFunction(
       () => document.querySelector('.statusbar .language')?.textContent === 'TSX',
@@ -267,6 +276,120 @@ try {
     if (!saved) throw new Error('sidebar width was not remembered')
   })
 
+  await step('sorts dotfiles first and keeps the extension of long names', async () => {
+    const names = await page.evaluate(() =>
+      [...document.querySelectorAll('ul[role="tree"] > li > .node')].map(
+        (row) => row.querySelector('.name')?.textContent ?? ''
+      )
+    )
+    const env = names.indexOf('.env')
+    const blob = names.indexOf('blob.bin')
+    const lastDir = names.indexOf('src')
+    if (env < 0 || env > blob || env < lastDir) throw new Error(`root order: ${names.join(',')}`)
+    await expandNode('docs')
+    const long = page.locator('.node', { has: page.locator('.name', { hasText: 'a-very-long' }) })
+    await long.waitFor({ timeout: 10_000 })
+    const ext = await long.locator('.ext').textContent()
+    const clipped = await long.locator('.stem').evaluate((el) => el.scrollWidth > el.clientWidth)
+    if (ext !== '.md' || !clipped) throw new Error(`long name: ext=${ext} clipped=${clipped}`)
+  })
+
+  await step('folds single-child folder chains into one row', async () => {
+    const chain = page.locator('.node', { has: page.locator('.name', { hasText: /^deep\/a\/b$/ }) })
+    await chain.waitFor({ timeout: 10_000 })
+    await chain.click()
+    await clickNode('leaf.txt')
+    await page.waitForFunction(
+      () => document.querySelector('.tab.active .tab-name')?.textContent === 'leaf.txt',
+      null,
+      { timeout: 10_000 }
+    )
+  })
+
+  await step('moves through the tree with the keyboard', async () => {
+    const focused = () =>
+      page.evaluate(
+        () => document.activeElement?.closest('.node')?.querySelector('.name')?.textContent ?? null
+      )
+    const expanded = () => page.evaluate(() => document.activeElement?.dataset.expanded ?? null)
+    await page.locator('.sidebar-body:not([hidden])').focus()
+    if (!(await focused())) throw new Error('focus did not land on a row')
+    await page.keyboard.press('Home')
+    if ((await focused()) !== '.hidden') throw new Error(`Home landed on ${await focused()}`)
+    await page.keyboard.press('ArrowRight')
+    await page.waitForFunction(() => document.activeElement?.dataset.expanded === 'true', null, {
+      timeout: 5_000
+    })
+    await page.keyboard.press('ArrowDown')
+    if ((await focused()) !== 'config.ini') throw new Error(`Down landed on ${await focused()}`)
+    await page.keyboard.press('ArrowLeft')
+    if ((await focused()) !== '.hidden') throw new Error(`Left landed on ${await focused()}`)
+    await page.keyboard.press('ArrowLeft')
+    await page.waitForFunction(() => document.activeElement?.dataset.expanded === 'false', null, {
+      timeout: 5_000
+    })
+    await page.keyboard.press('End')
+    const last = await focused()
+    if (!last || (await expanded()) !== null) throw new Error(`End landed on ${last}`)
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(
+      (name) => document.querySelector('.tab.active .tab-name')?.textContent === name,
+      last,
+      { timeout: 10_000 }
+    )
+  })
+
+  await step('reveals the active file in the sidebar', async () => {
+    const src = page.locator('ul[role="tree"] > li > .node', {
+      has: page.locator('.stem', { hasText: /^src$/ })
+    })
+    if ((await src.getAttribute('data-expanded')) === 'true') await src.click()
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('quick-open').click()
+    )
+    await page.waitForSelector('.command-input', { timeout: 5_000 })
+    await page.keyboard.type('greet')
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.command-result.selected')?.textContent?.includes('Greeting.tsx'),
+      null,
+      { timeout: 10_000 }
+    )
+    await page.keyboard.press('Enter')
+    // The folders above it open on their own and the row is marked active.
+    await page
+      .locator('.node.active', { has: page.locator('.name', { hasText: /^Greeting\.tsx$/ }) })
+      .waitFor({ timeout: 10_000 })
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('reveal-in-sidebar').click()
+    )
+    await page.waitForFunction(() => document.activeElement?.classList.contains('active'), null, {
+      timeout: 5_000
+    })
+    await shot('03f-reveal')
+  })
+
+  await step('moves a file by dropping it on a folder', async () => {
+    fs.writeFileSync(path.join(folder, 'move-me.txt'), 'move me\n')
+    const source = page.locator('.node', {
+      has: page.locator('.name', { hasText: /^move-me\.txt$/ })
+    })
+    await source.waitFor({ timeout: 10_000 })
+    const target = page.locator('ul[role="tree"] > li > .node', {
+      has: page.locator('.stem', { hasText: /^newdir$/ })
+    })
+    await source.dragTo(target)
+    const moved = path.join(folder, 'newdir', 'move-me.txt')
+    for (let i = 0; i < 40 && !fs.existsSync(moved); i++) await page.waitForTimeout(250)
+    if (!fs.existsSync(moved)) throw new Error('file was not moved on disk')
+    if ((await target.getAttribute('data-expanded')) !== 'true') await target.click()
+    await page
+      .locator('ul[role="group"] .node', {
+        has: page.locator('.name', { hasText: /^move-me\.txt$/ })
+      })
+      .waitFor({ timeout: 10_000 })
+  })
+
   await step(
     'closes other tabs from the tab menu and lists the folder in Open Recent',
     async () => {
@@ -310,7 +433,7 @@ try {
   })
 
   await step('shows indentation in the status bar and changes it from the menu', async () => {
-    await clickNode('src')
+    await expandNode('src')
     await clickNode('index.ts')
     await page.waitForFunction(
       () => document.querySelector('.statusbar-item')?.textContent === 'Spaces: 2',
@@ -502,6 +625,17 @@ try {
       .textContent()
     if (letter !== 'U') throw new Error(`git letter is ${letter}`)
     await shot('04b-git')
+  })
+
+  await step('marks folders with changes inside with a dot', async () => {
+    // A change inside a clean folder: the folder keeps its color and gets a dot.
+    fs.appendFileSync(path.join(folder, 'src', 'styles.css'), '\n/* smoke */\n')
+    const src = page.locator('ul[role="tree"] > li > .node', {
+      has: page.locator('.stem', { hasText: /^src$/ })
+    })
+    await src.locator('.git-dot').waitFor({ timeout: 15_000 })
+    const title = await src.locator('.git-dot').getAttribute('title')
+    if (title !== 'Contains changes') throw new Error(`dot title: ${title}`)
   })
 
   await step('opens a file from Go to File', async () => {
@@ -798,10 +932,10 @@ try {
       null,
       { timeout: 10_000 }
     )
-    const indexRow = page.locator('.node', {
-      has: page.locator('.name', { hasText: /^index\.ts$/ })
+    await page.waitForFunction(() => document.querySelectorAll('.tab').length > 0, null, {
+      timeout: 10_000
     })
-    if ((await indexRow.count()) === 0) await clickNode('src')
+    await expandNode('src')
     await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu().getMenuItemById('new-untitled').click()
     )

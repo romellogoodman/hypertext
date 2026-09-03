@@ -265,13 +265,28 @@ with a handful of `useState` hooks rather than a store.
   `react-hooks` lint rules are the compiler's own, which is why "cannot access
   refs during render" and "setState in effect" are errors: code that fails
   them would be skipped by the compiler.
-- The file tree (`components/FileTree.tsx`) loads directory contents lazily on
-  expand and holds them in component state. `WorkspaceContext` carries a
-  per-directory version map; when the watcher reports a directory, its
-  version bumps and the expanded node re-reads itself. Refresh Folder bumps a
-  `key` on the whole tree instead. Git tints come from `GitDecorations`
-  (`lib/git.ts`), which answers file and folder status by relative path;
-  folders inherit the most significant status beneath them.
+- The file tree (`components/FileTree.tsx`) reads each visible folder once
+  when its row appears and again when the watcher bumps that folder's version
+  in `workspaceStore`; Refresh Folder bumps a `key` on the whole tree instead.
+  A folder whose only child is a folder folds into one row (`src / main /
+java`, `readChain`, at most six hops); the row's `data-path` is the deepest
+  folder and each segment is its own drop target. Rows carry `data-path`,
+  `data-dir`, `data-expanded`, and `data-parent`, so the keyboard and drag
+  handlers on the sidebar body resolve targets with `closest()`:
+  `lib/treeKeys.ts` moves focus (the body is the single Tab stop, rows are
+  `tabIndex=-1`; Right expands, Left collapses or goes to the parent) and
+  `lib/treeDrag.ts` runs a drag session (highlight the folder a drop lands in,
+  open a collapsed one after 800 ms, scroll near the edges) that ends in
+  `dropOnFolder` in `App.tsx`, which shares `movePath` with the inline rename.
+  `revealPath` in `WorkspaceContext` is the active file when it lives in the
+  tree; folders above it open once per reveal, the row scrolls into view, and
+  `reveal-in-sidebar` sets `revealFocus` (a tick plus the path) so that one
+  row also takes focus, once. File
+  names render as a stem and an extension (`lib/treeNames.ts`) so truncation
+  keeps the extension. Git tints come from `GitDecorations` (`lib/git.ts`):
+  files and folders git reports get their status; a folder that merely
+  contains changes gets `contains:<status>` and shows a dot instead of a
+  tint. Several of these came from `@pierre/trees`; see `borrowed.md`.
 - The command bar (`components/CommandBar.tsx`) is the title pill. Open, it
   has three modes by prefix: files (fuzzysort over the index, recent files
   when empty), `:` line number, `>` commands. The command list is the shared

@@ -39,6 +39,8 @@ Read the relevant doc before working in an area:
 - `agent_docs/editor_and_themes.md`: Monaco, the lazy Shiki bridge, adding
   languages and themes.
 - `agent_docs/building_and_running.md`: commands, packaging, CI, gotchas hit.
+- `agent_docs/borrowed.md`: what the sidebar tree took from `@pierre/trees`,
+  what it left, and how to clone that repo for more.
 - `agent_docs/testing.md`: how the app is driven under Playwright, the
   automation hooks, and how to write a probe for something new.
 

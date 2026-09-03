@@ -34,6 +34,9 @@ function assertInsideRoot(target: string): string {
 
 function compareEntries(a: DirEntry, b: DirEntry): number {
   if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1
+  const aDot = a.name.startsWith('.')
+  const bDot = b.name.startsWith('.')
+  if (aDot !== bDot) return aDot ? -1 : 1
   return a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
 }
 

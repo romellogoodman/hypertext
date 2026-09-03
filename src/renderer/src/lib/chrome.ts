@@ -70,6 +70,17 @@ export function applyChromeTheme(theme: ThemeRegistrationResolved): void {
     withAlpha(editorFg, 0.12)
   const accent = pick('focusBorder', 'button.background', 'textLink.foreground') ?? '#3b82f6'
 
+  // Two opinions borrowed from @pierre/trees: a selection color equal to the
+  // sidebar's own background is invisible (some themes ship that), so fall
+  // through to the focus color; and the hover fallback follows the sidebar's
+  // real luminance, not the theme's declared type.
+  const rawSelection = pick('list.activeSelectionBackground')
+  const selection =
+    rawSelection && rawSelection.toLowerCase() === sidebarBg.toLowerCase()
+      ? pick('list.focusBackground', 'editor.selectionBackground')
+      : (rawSelection ?? pick('list.inactiveSelectionBackground', 'editor.selectionBackground'))
+  const sidebarDark = luminance(sidebarBg) < 0.5
+
   // The window background sits behind the inset sidebar and editor panels.
   // Use the darkest chrome color the theme defines, then push it a little
   // further so both panels read as raised against it.
@@ -91,10 +102,9 @@ export function applyChromeTheme(theme: ThemeRegistrationResolved): void {
     '--fg-muted':
       pick('descriptionForeground', 'sideBarTitle.foreground') ?? withAlpha(sidebarFg, 0.6),
     '--border': border,
-    '--bg-hover': pick('list.hoverBackground') ?? withAlpha(sidebarFg, 0.07),
-    '--bg-active':
-      pick('list.activeSelectionBackground', 'list.inactiveSelectionBackground') ??
-      withAlpha(accent, 0.3),
+    '--bg-hover':
+      pick('list.hoverBackground') ?? withAlpha(sidebarDark ? '#ffffff' : '#000000', 0.07),
+    '--bg-active': selection ?? withAlpha(accent, 0.3),
     '--fg-active': pick('list.activeSelectionForeground') ?? sidebarFg,
     '--bg-app': appBg,
     '--bg-pill': pick('commandCenter.background') ?? withAlpha(editorFg, 0.07),

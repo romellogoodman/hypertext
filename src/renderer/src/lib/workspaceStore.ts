@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import type { GitFileStatus } from '@shared/types'
-import { GitDecorations, NO_GIT } from './git'
+import type { DirEntry, GitFileStatus } from '@shared/types'
+import { type DirGitStatus, GitDecorations, NO_GIT } from './git'
 
 // Git status and per-directory change counters live here instead of in
 // React context. A git refresh touches every tree node when it flows through
@@ -43,14 +43,21 @@ class WorkspaceStore {
 
 export const workspaceStore = new WorkspaceStore()
 
-export function useGitStatus(rel: string, isDirectory: boolean): GitFileStatus | null {
-  return useSyncExternalStore(workspaceStore.subscribe, () =>
-    isDirectory ? workspaceStore.git.dirStatus(rel) : workspaceStore.git.fileStatus(rel)
-  )
+export function useFileGitStatus(rel: string): GitFileStatus | null {
+  return useSyncExternalStore(workspaceStore.subscribe, () => workspaceStore.git.fileStatus(rel))
 }
 
-export function useDirVersion(path: string): number {
-  return useSyncExternalStore(workspaceStore.subscribe, () => workspaceStore.dirVersion(path))
+export function useDirGitStatus(rel: string): DirGitStatus | null {
+  return useSyncExternalStore(workspaceStore.subscribe, () => workspaceStore.git.dirStatus(rel))
+}
+
+/** Combined change counter for a directory and the folders folded into its row. */
+export function useDirVersions(path: string, folded: DirEntry[]): number {
+  return useSyncExternalStore(workspaceStore.subscribe, () => {
+    let sum = workspaceStore.dirVersion(path)
+    for (const entry of folded) sum += workspaceStore.dirVersion(entry.path)
+    return sum
+  })
 }
 
 export function useGit(): GitDecorations {

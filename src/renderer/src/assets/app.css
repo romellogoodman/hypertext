@@ -277,6 +277,7 @@ kbd {
 }
 
 .node {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -308,9 +309,79 @@ kbd {
   outline-offset: -1px;
 }
 
+/* Names shorten before the extension (`very-long-na….tsx`): the stem gives
+   way first, the extension only when nothing else is left. Folded folder
+   chains (`src / main / java`) are several stems with separators. */
 .node .name {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Inline-block, not flex, so the name stays one run of text (innerText and
+   the accessible name read `package.json`, not two lines). --ext-reserve is
+   set per row to about the extension's width. */
+.node.file .stem {
+  display: inline-block;
+  max-width: calc(100% - var(--ext-reserve, 0px));
+  vertical-align: top;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node .sep {
+  padding: 0 3px;
+  opacity: 0.5;
+}
+
+/* Indent guides: one line per ancestor level, visible while the sidebar is
+   hovered. Rows set --depth; lines sit under each ancestor's chevron. */
+.node::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 13px;
+  width: calc(var(--depth, 0) * 12px);
+  background: repeating-linear-gradient(
+    to right,
+    transparent 0 3px,
+    var(--fg-muted) 3px 4px,
+    transparent 4px 12px
+  );
+  opacity: 0;
+  transition: opacity 150ms ease;
+  pointer-events: none;
+}
+
+.sidebar-body:hover .node::before {
+  opacity: 0.35;
+}
+
+.sidebar-body:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* Dragging a row to a folder */
+.node.dragging {
+  opacity: 0.5;
+}
+
+.node.drop-target,
+.node .stem.drop-target {
+  background: var(--bg-active);
+  color: var(--fg-active);
+}
+
+.node .stem.drop-target {
+  border-radius: 3px;
+}
+
+.sidebar-body.drop-root {
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .icon-slot {
@@ -369,6 +440,36 @@ kbd {
   font-size: 10.5px;
   font-weight: 600;
   opacity: 0.9;
+}
+
+/* A folder with changes somewhere inside keeps its color and shows a dot. */
+.git-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.node.git-contains-modified .git-dot,
+.node.git-contains-renamed .git-dot {
+  color: var(--git-modified);
+}
+
+.node.git-contains-added .git-dot {
+  color: var(--git-added);
+}
+
+.node.git-contains-untracked .git-dot {
+  color: var(--git-untracked);
+}
+
+.node.git-contains-deleted .git-dot {
+  color: var(--git-deleted);
+}
+
+.node.git-contains-conflict .git-dot {
+  color: var(--git-conflict);
 }
 
 .node.git-modified,

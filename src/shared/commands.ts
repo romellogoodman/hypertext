@@ -24,6 +24,7 @@ export type CommandId =
   | 'copy-relative-path'
   | 'toggle-sidebar'
   | 'show-explorer'
+  | 'reveal-in-sidebar'
   | 'find-in-files'
   | 'quick-open'
   | 'command-palette'
@@ -95,6 +96,13 @@ export const COMMANDS: readonly Command[] = [
     id: 'show-explorer',
     label: 'Explorer',
     accelerator: 'CmdOrCtrl+Shift+E',
+    menu: 'view',
+    group: 1
+  },
+  {
+    id: 'reveal-in-sidebar',
+    label: 'Reveal Active File in Sidebar',
+    accelerator: 'Alt+CmdOrCtrl+E',
     menu: 'view',
     group: 1
   },

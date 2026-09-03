@@ -7,8 +7,14 @@ search across files, and git status. No extensions.
 
 ## What you get
 
-- **Folder tree** in the left sidebar, lazily loaded, dotfiles included, with
+- **Folder tree** in the left sidebar, lazily loaded, dotfiles first, with
   small type badges (TS, JS, MD, ...) instead of icon packs. Hide it with `⌘B`.
+  Long names shorten before the extension (`very-long-na….tsx`), single-child
+  folder chains fold into one row (`src / main / java`), indent guides show
+  while you hover, and the folders above the open file open on their own
+  (`⌥⌘E` also focuses its row). Tab into the tree and use the arrow keys:
+  Right opens a folder, Left closes it or jumps to its parent. Drag a file or
+  folder onto another folder to move it.
   It watches the folder, so files created or removed elsewhere show up on
   their own.
 - **Tabs** for open files. Each keeps its edits and undo history until closed.
@@ -27,7 +33,8 @@ search across files, and git status. No extensions.
 - **Files that change on disk** reload if you have no edits. If you do, the
   tab gets a warning and saving asks whether to overwrite or reload.
 - **Git status** without a git panel: modified, added, and untracked files are
-  tinted in the tree with a trailing letter, ignored files are dimmed, and the
+  tinted in the tree with a trailing letter, folders with changes inside get a
+  dot, ignored files are dimmed, and the
   branch with ahead/behind counts sits in the status bar.
 - **Monaco editor**: find and replace, multi-cursor, bracket colorization,
   folding, everything VS Code's editor does out of the box.
@@ -69,6 +76,9 @@ search across files, and git status. No extensions.
 | Run a command               | `⇧⌘P`, or `⌘P` and `>`                                                                                            |
 | Search in files             | `⇧⌘F`. `⇧⌘E` returns to the tree                                                                                  |
 | New file, rename, delete    | Right-click in the tree                                                                                           |
+| Move a file or folder       | Drag it onto a folder in the tree                                                                                 |
+| Find the open file in tree  | `⌥⌘E`, or View > Reveal Active File in Sidebar                                                                    |
+| Move around the tree        | Tab into the sidebar, then arrow keys, Home, End, Enter                                                           |
 | Reveal, copy path           | `⌥⌘R`, `⌥⌘C` on the active file                                                                                   |
 | Switch tabs                 | Click a tab, `⌘1` to `⌘9`, or `⇧⌘]` and `⇧⌘[`                                                                     |
 | Split panes                 | Drag a tab to an edge, or `⌘\` right and `⌥⌘\` down                                                               |

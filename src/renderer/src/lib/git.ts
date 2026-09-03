@@ -13,6 +13,19 @@ const PRIORITY: Record<GitFileStatus, number> = {
   ignored: 0
 }
 
+/** What a folder row shows: its own status, or a dot for changes inside it. */
+export type DirGitStatus = GitFileStatus | `contains:${GitFileStatus}`
+
+export const GIT_TITLE: Record<GitFileStatus, string> = {
+  modified: 'Modified',
+  added: 'Added',
+  untracked: 'Untracked',
+  deleted: 'Deleted',
+  renamed: 'Renamed',
+  conflict: 'Merge conflict',
+  ignored: 'Ignored'
+}
+
 export const GIT_LETTER: Record<GitFileStatus, string> = {
   modified: 'M',
   added: 'A',
@@ -76,8 +89,14 @@ export class GitDecorations {
     return this.files.get(rel) ?? this.inherited(rel) ?? null
   }
 
-  dirStatus(rel: string): GitFileStatus | null {
-    return this.dirs.get(rel) ?? this.inherited(rel) ?? this.parents.get(rel) ?? null
+  /** A folder's own status (git reported the whole folder, or an ancestor is
+   *  untracked/ignored) or `contains:<status>` for the most significant change
+   *  somewhere beneath it. */
+  dirStatus(rel: string): DirGitStatus | null {
+    const own = this.dirs.get(rel) ?? this.inherited(rel)
+    if (own) return own
+    const inside = this.parents.get(rel)
+    return inside ? `contains:${inside}` : null
   }
 }
 

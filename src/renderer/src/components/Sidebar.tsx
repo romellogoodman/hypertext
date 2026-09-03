@@ -1,8 +1,10 @@
-import type { Ref } from 'react'
+import { useMemo, useRef, type Ref } from 'react'
 import type { DirEntry } from '@shared/types'
 import type { SearchMatch } from '@shared/search'
 import { Folder, Search } from 'react-feather'
 import { FileTree } from './FileTree'
+import { TreeDragSession } from '../lib/treeDrag'
+import { entryRow, handleTreeKey } from '../lib/treeKeys'
 import { SearchView, type ReplaceAllArgs, type SearchViewHandle } from './SearchView'
 
 export type SidebarView = 'explorer' | 'search'
@@ -17,6 +19,8 @@ interface Props {
   activePath: string | null
   dirty: Set<string>
   onOpenFile: (path: string) => void
+  /** A row was dropped on a folder: move it there. */
+  onMovePath: (path: string, toDir: string) => void
   searchRef: Ref<SearchViewHandle>
   onOpenMatch: (relativePath: string, match: SearchMatch) => void
   onReplaceAll: (args: ReplaceAllArgs) => Promise<void>
@@ -34,10 +38,14 @@ export function Sidebar({
   activePath,
   dirty,
   onOpenFile,
+  onMovePath,
   searchRef,
   onOpenMatch,
   onReplaceAll
 }: Props): React.JSX.Element {
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const drag = useMemo(() => new TreeDragSession(), [])
+
   function startResize(event: React.PointerEvent<HTMLDivElement>): void {
     const aside = event.currentTarget.parentElement
     if (!aside) return
@@ -85,11 +93,36 @@ export function Sidebar({
         </button>
       </div>
       <div
+        ref={bodyRef}
         className="sidebar-body"
         hidden={view !== 'explorer'}
+        tabIndex={0}
+        onFocus={(event) => {
+          // The body is the Tab stop; a row takes the focus from there.
+          if (event.target === event.currentTarget) entryRow(event.currentTarget)?.focus()
+        }}
+        onKeyDown={(event) => {
+          if (handleTreeKey(event.currentTarget, event.key)) event.preventDefault()
+        }}
         onContextMenu={(event) => {
           event.preventDefault()
           window.api.showContextMenu({ path: root, isDirectory: true, isRoot: true })
+        }}
+        onDragOver={(event) => {
+          if (!TreeDragSession.carries(event.nativeEvent)) return
+          const dir = drag.over(event.nativeEvent, event.currentTarget, root)
+          event.dataTransfer.dropEffect = dir ? 'move' : 'none'
+          if (dir) event.preventDefault()
+        }}
+        onDragLeave={(event) => drag.leave(event.nativeEvent, event.currentTarget)}
+        onDrop={(event) => {
+          if (!TreeDragSession.carries(event.nativeEvent)) return
+          event.preventDefault()
+          event.stopPropagation()
+          const from = drag.source
+          const dir = drag.over(event.nativeEvent, event.currentTarget, root)
+          drag.end(event.currentTarget)
+          if (from && dir) onMovePath(from, dir)
         }}
       >
         <FileTree
@@ -99,6 +132,10 @@ export function Sidebar({
           activePath={activePath}
           dirty={dirty}
           onOpenFile={onOpenFile}
+          onRowDragStart={(path, event) => drag.start(path, event.currentTarget, event.nativeEvent)}
+          onRowDragEnd={() => {
+            if (bodyRef.current) drag.end(bodyRef.current)
+          }}
         />
       </div>
       <div className="sidebar-body search" hidden={view !== 'search'}>
