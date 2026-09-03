@@ -49,8 +49,8 @@ search across files, and git status. No extensions.
   unsaved changes asks first.
 - **Settings** (`⌘,`) open as a tab: font size and family, word wrap,
   minimap, tab size and spaces vs tabs (with detection from the file), trim
-  trailing whitespace and add a final newline on save, and autosave after a
-  delay. They live in one `settings.json` you can also edit by hand.
+  trailing whitespace and add a final newline on save, autosave after a
+  delay, and save when focus leaves the editor. They live in one `settings.json` you can also edit by hand.
 - **Hot exit**: quit with unsaved changes and they are back on the next
   launch, untitled buffers included. Quitting never asks; closing a tab
   still does.

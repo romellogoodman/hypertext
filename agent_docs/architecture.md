@@ -139,6 +139,9 @@ size and `insertSpaces`, then `detectIndentation` when enabled), and
 before the write). Autosave is an effect in `App.tsx` that subscribes to the
 buffer store and saves each dirty, conflict-free file buffer after
 `autosaveDelay` ms of quiet; untitled buffers are never autosaved.
+`autosaveOnFocusChange` saves every dirty file buffer on window blur, on
+`focusout` from a Monaco editor to anywhere outside it, and on a change of
+active tab (`saveAllDirty` in `App.tsx`).
 
 The Settings tab is the virtual path `settings:` (`SETTINGS_PATH` in
 `lib/paths.ts`). It sits in a group's tab list like a file, so it can be

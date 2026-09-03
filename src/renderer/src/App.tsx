@@ -877,6 +877,40 @@ export default function App(): React.JSX.Element {
     }
   }, [settings.autosaveDelay, savePath])
 
+  // Save when focus leaves: the window going to the background, focus moving
+  // out of an editor (sidebar, command bar, tab strip), or a tab switch.
+  const saveAllDirty = useCallback(() => {
+    for (const path of buffers.dirtyPaths()) {
+      if (isVirtual(path) || buffers.hasConflict(path)) continue
+      void savePath(path, true)
+    }
+  }, [savePath])
+
+  useEffect(() => {
+    if (!settings.autosaveOnFocusChange) return
+    const onFocusOut = (event: FocusEvent): void => {
+      const from = event.target instanceof Element ? event.target.closest('.monaco-editor') : null
+      if (!from) return
+      const to = event.relatedTarget instanceof Element ? event.relatedTarget : null
+      if (to && from.contains(to)) return
+      saveAllDirty()
+    }
+    window.addEventListener('blur', saveAllDirty)
+    document.addEventListener('focusout', onFocusOut)
+    return () => {
+      window.removeEventListener('blur', saveAllDirty)
+      document.removeEventListener('focusout', onFocusOut)
+    }
+  }, [settings.autosaveOnFocusChange, saveAllDirty])
+
+  const focusSaveRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!settings.autosaveOnFocusChange) return
+    // Only a change of tab counts, not the setting being switched on.
+    if (focusSaveRef.current !== null && focusSaveRef.current !== activePath) saveAllDirty()
+    focusSaveRef.current = activePath
+  }, [activePath, settings.autosaveOnFocusChange, saveAllDirty])
+
   // Indentation shown in the status bar follows the active model's options.
   useEffect(() => {
     if (!activeModel) return
@@ -1212,6 +1246,22 @@ export default function App(): React.JSX.Element {
   )
 
   useEffect(() => window.api.onMenuAction(runCommand), [runCommand])
+
+  // Cmd/Ctrl+B is handled here as well as by the menu. Inside Monaco's edit
+  // surface Chromium treats it as the "bold" editing command and reports the
+  // key as handled, and the menu only sees keys the page leaves unhandled,
+  // so the accelerator never fired while typing. Handling it in the page
+  // (with preventDefault) also keeps the menu from firing a second time.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (!hasPrimaryModifier(event) || event.shiftKey || event.altKey) return
+      if (event.key.toLowerCase() !== 'b') return
+      event.preventDefault()
+      runCommand('toggle-sidebar')
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [runCommand])
 
   // Cmd/Ctrl+1..9 jumps to a tab in the active group. Not a menu item.
   useEffect(() => {

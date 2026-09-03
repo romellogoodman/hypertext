@@ -15,6 +15,8 @@ export interface Settings {
   insertFinalNewline: boolean
   /** 0 is off; otherwise save a changed file this many milliseconds after the last edit. */
   autosaveDelay: number
+  /** Save changed files when the editor loses focus: a tab switch, a click elsewhere, or the app going to the background. */
+  autosaveOnFocusChange: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -27,7 +29,8 @@ export const DEFAULT_SETTINGS: Settings = {
   detectIndentation: true,
   trimTrailingWhitespace: false,
   insertFinalNewline: false,
-  autosaveDelay: 0
+  autosaveDelay: 0,
+  autosaveOnFocusChange: false
 }
 
 function num(value: unknown, fallback: number, min: number, max: number): number {
@@ -59,6 +62,10 @@ export function normalizeSettings(raw: unknown): Settings {
       DEFAULT_SETTINGS.trimTrailingWhitespace
     ),
     insertFinalNewline: bool(source.insertFinalNewline, DEFAULT_SETTINGS.insertFinalNewline),
-    autosaveDelay: num(source.autosaveDelay, DEFAULT_SETTINGS.autosaveDelay, 0, 60_000)
+    autosaveDelay: num(source.autosaveDelay, DEFAULT_SETTINGS.autosaveDelay, 0, 60_000),
+    autosaveOnFocusChange: bool(
+      source.autosaveOnFocusChange,
+      DEFAULT_SETTINGS.autosaveOnFocusChange
+    )
   }
 }

@@ -197,6 +197,15 @@ try {
       { action, path: target }
     )
 
+  await step('toggles the sidebar with the keyboard while the editor has focus', async () => {
+    const key = process.platform === 'darwin' ? 'Meta+b' : 'Control+b'
+    await page.locator('.monaco-editor .view-lines').first().click()
+    await page.keyboard.press(key)
+    await page.waitForFunction(() => !document.querySelector('.sidebar'), null, { timeout: 5_000 })
+    await page.keyboard.press(key)
+    await page.waitForSelector('.sidebar', { timeout: 5_000 })
+  })
+
   await step('creates a file from the context menu', async () => {
     await sendContext('new-file', folder)
     await page.waitForSelector('.tree-input', { timeout: 5_000 })
@@ -504,6 +513,35 @@ try {
     await page.waitForSelector('.settings-view', { timeout: 5_000 })
     await page.locator('select[name="autosaveDelay"]').selectOption('0')
     await page.locator('input[name="fontSize"]').fill('13')
+    await page.waitForTimeout(400)
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
+  })
+
+  await step('saves when focus leaves the editor', async () => {
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('open-settings').click()
+    )
+    await page.waitForSelector('.settings-view', { timeout: 5_000 })
+    await page.locator('input[name="autosaveOnFocusChange"]').check()
+    await page.waitForTimeout(400)
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
+    await clickNode('script.py')
+    await page.locator('.editor-group.active .monaco-editor .view-lines').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type('  # focus-saved')
+    await page.waitForSelector('.tab.active.dirty', { timeout: 5_000 })
+    // Focus leaves the editor for the sidebar.
+    await page.locator('.sidebar-body:not([hidden])').focus()
+    await page.waitForFunction(() => !document.querySelector('.tab.active.dirty'), null, {
+      timeout: 10_000
+    })
+    const onDisk = fs.readFileSync(path.join(folder, 'script.py'), 'utf8')
+    if (!onDisk.includes('# focus-saved')) throw new Error('save on focus change missed disk')
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('open-settings').click()
+    )
+    await page.waitForSelector('.settings-view', { timeout: 5_000 })
+    await page.locator('input[name="autosaveOnFocusChange"]').uncheck()
     await page.waitForTimeout(400)
     await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
   })

@@ -20,7 +20,7 @@ Open a folder from the command line with `electron . <dir>` or, after
 
 Typecheck and lint catch most mistakes, but the editor only proves itself in
 a window. `scripts/smoke.mjs` launches the **built** app with Playwright and
-drives it through 40 steps (tree with keyboard navigation, reveal, folded
+drives it through 42 steps (tree with keyboard navigation, reveal, folded
 folder chains and drag-to-move, tabs and the tab menu, context-menu
 create/rename/delete, edit and save, untitled buffers and Save As, the
 indentation menu, the Settings tab and autosave, files changing on disk, git
@@ -123,6 +123,12 @@ machine; numbers move 5 to 10 percent between runs.
   the error handler's `console.error` then crashed main with EPIPE because a
   Dock-launched app has no stdout. Hence one recursive `fs.watch` and
   `src/main/log.ts`, which swallows stream errors.
+- Menu accelerators only fire for keys the page leaves unhandled (Electron
+  hands unhandled key events to the menu). Chromium treats Cmd+B, Cmd+I and
+  Cmd+U as editing commands inside Monaco's edit surface and reports them
+  handled, so `Cmd+B` never reached View > Toggle Sidebar while typing. Such
+  keys need a page-level `keydown` handler that calls `preventDefault` and
+  runs the command itself (see the Cmd+B effect in `App.tsx`).
 - Global git options (`--no-optional-locks`) go before the subcommand.
   `git status --no-optional-locks` is an unknown option and fails silently
   into `repo: false`.

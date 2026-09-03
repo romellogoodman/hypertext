@@ -138,6 +138,16 @@ export function SettingsView({ settings, onChange, onOpenFile }: Props): React.J
               <option value={10000}>After 10 seconds</option>
             </select>
           </Row>
+          <Row
+            label="Save when focus leaves"
+            hint="Save changed files when you switch tabs, click outside the editor, or leave the app."
+          >
+            <Toggle
+              checked={settings.autosaveOnFocusChange}
+              name="autosaveOnFocusChange"
+              onChange={(autosaveOnFocusChange) => onChange({ autosaveOnFocusChange })}
+            />
+          </Row>
         </section>
 
         <footer className="settings-footer">
