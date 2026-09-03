@@ -38,7 +38,7 @@ export function EditorPane({ model, settings, hidden = false, onReady }: Props):
       scrollBeyondLastLine: false,
       smoothScrolling: true,
       cursorBlinking: 'smooth',
-      cursorSmoothCaretAnimation: 'on',
+      cursorSmoothCaretAnimation: 'off',
       renderLineHighlight: 'line',
       padding: { top: 12, bottom: 12 },
       bracketPairColorization: { enabled: true },
