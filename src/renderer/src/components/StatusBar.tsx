@@ -1,6 +1,6 @@
 import { GitBranch } from 'react-feather'
 import type { ThemeInfo } from '../lib/monaco'
-import { displayName, isUntitled, relativeTo } from '../lib/paths'
+import { displayName, isVirtual, relativeTo } from '../lib/paths'
 import { useGit } from '../lib/workspaceStore'
 
 interface Props {
@@ -8,6 +8,8 @@ interface Props {
   activePath: string | null
   isDirty: boolean
   language: string | null
+  /** Active buffer's indentation, or null when nothing is open. */
+  indent: { insertSpaces: boolean; tabSize: number } | null
   notice: string | null
   themeId: string
   themes: ThemeInfo[]
@@ -19,6 +21,7 @@ export function StatusBar({
   activePath,
   isDirty,
   language,
+  indent,
   notice,
   themeId,
   themes,
@@ -40,7 +43,7 @@ export function StatusBar({
       <span className={`path${notice ? ' notice' : ''}`} title={notice ?? activePath ?? undefined}>
         {notice ??
           (activePath
-            ? isUntitled(activePath)
+            ? isVirtual(activePath)
               ? displayName(activePath)
               : relativeTo(root, activePath)
             : root
@@ -49,6 +52,16 @@ export function StatusBar({
         {!notice && isDirty && <span className="dirty-mark"> ●</span>}
       </span>
       <div className="right">
+        {indent && (
+          <button
+            type="button"
+            className="statusbar-item"
+            title="Change indentation"
+            onClick={() => window.api.showIndentMenu(indent)}
+          >
+            {indent.insertSpaces ? `Spaces: ${indent.tabSize}` : `Tab Size: ${indent.tabSize}`}
+          </button>
+        )}
         {language && <span className="language">{language}</span>}
         <label className="theme-picker">
           <span className="visually-hidden">Theme</span>

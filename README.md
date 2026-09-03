@@ -40,6 +40,13 @@ search across files, and git status. No extensions.
   status bar recolor themselves from the theme's workbench colors.
 - Unsaved files show a dot in the tree and the status bar. Closing with
   unsaved changes asks first.
+- **Settings** (`⌘,`) open as a tab: font size and family, word wrap,
+  minimap, tab size and spaces vs tabs (with detection from the file), trim
+  trailing whitespace and add a final newline on save, and autosave after a
+  delay. They live in one `settings.json` you can also edit by hand.
+- **Indentation** for the open file sits in the status bar (`Spaces: 2`).
+  Click it to change the size, switch to tabs, convert the file, or detect
+  again.
 - Every shortcut is listed in Help > Keyboard Shortcuts (`⇧⌘/`).
 - The last folder and theme are remembered between launches.
 
@@ -51,6 +58,8 @@ search across files, and git status. No extensions.
 | Open one file from anywhere | `⇧⌘O`                                                                                                             |
 | New file                    | `⌘N`. It stays in memory until `⌘S` asks where to save it                                                         |
 | Save, Save As               | `⌘S`, `⇧⌘S`                                                                                                       |
+| Settings                    | `⌘,`, or File > Settings…                                                                                         |
+| Change indentation          | Click `Spaces: 2` (or `Tab Size: 4`) in the status bar                                                            |
 | Open a file                 | Click it in the sidebar, or `⌘P` and type part of its name                                                        |
 | Go to line                  | `⌘P`, then `:` and the number                                                                                     |
 | Run a command               | `⇧⌘P`, or `⌘P` and `>`                                                                                            |

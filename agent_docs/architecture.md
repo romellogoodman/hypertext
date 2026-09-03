@@ -123,6 +123,38 @@ choice with `allowPath`, so a file outside the root opens as a tab without
 switching folders. The sidebar's right edge is a sash; its width is
 `hypertext.sidebarWidth` in localStorage and a CSS variable on the app root.
 
+## Settings and indentation
+
+Settings are one file, `userData/settings.json`, owned by main
+(`src/main/settings.ts`): `loadSettings` at startup, `get-settings` and
+`update-settings` over IPC, written as a whole with a temp file and rename so
+a reader never sees half a document. The shape and defaults are in
+`src/shared/settings.ts`; `normalizeSettings` clamps whatever is on disk, so
+a hand-edited file cannot break the editor. The renderer keeps a copy in
+`settings` state plus `settingsRef` for callbacks, updates it optimistically
+in `changeSettings`, and applies it in three places: `EditorPane.tsx`
+(font, wrap, minimap via `updateOptions`), `buffers.open` (per-model tab
+size and `insertSpaces`, then `detectIndentation` when enabled), and
+`savePath` (trim trailing whitespace and final newline as undoable edits
+before the write). Autosave is an effect in `App.tsx` that subscribes to the
+buffer store and saves each dirty, conflict-free file buffer after
+`autosaveDelay` ms of quiet; untitled buffers are never autosaved.
+
+The Settings tab is the virtual path `settings:` (`SETTINGS_PATH` in
+`lib/paths.ts`). It sits in a group's tab list like a file, so it can be
+closed, reordered, and split, but it has no model: `EditorGroup.tsx` renders
+`SettingsView` and hides the group's `EditorPane` instead of unmounting it,
+so the Monaco instance and its view states survive. `isVirtual` keeps both
+untitled and settings tabs out of the persisted layout and out of every
+file operation. "Open the file" in the view opens `settings.json` itself as
+a normal tab (`get-settings-path` records it with `allowPath`).
+
+The status bar shows the active model's indentation and clicking it calls
+`show-indent-menu`; choices come back as `indent-action` and are applied to
+the model (`updateOptions`, Monaco's convert actions, or
+`detectIndentation`). `onDidChangeOptions` on the active model bumps a
+counter so the label re-renders.
+
 ## Search
 
 `src/shared/search.ts` builds the regex (escaping, whole word via Unicode
@@ -228,9 +260,10 @@ with a handful of `useState` hooks rather than a store.
   remembered tabs open while Shiki's highlighter is still loading; colors
   arrive when the lazy tokens provider resolves. Only the theme effect and the
   command palette's editor actions need `runtime`.
-- Settings persist in `localStorage` under the `hypertext.` prefix through
-  `lib/storage.ts`: `theme`, `lastFolder`, `sidebar` (visible/hidden), and
-  `layout:<root>` per folder.
+- UI state persists in `localStorage` under the `hypertext.` prefix through
+  `lib/storage.ts`: `theme`, `lastFolder`, `sidebar` (visible/hidden),
+  `sidebarWidth`, and `layout:<root>` per folder. Editor settings are not
+  here; they are the JSON file described in "Settings and indentation".
 
 The watcher keeps the tree, index, git status, and open buffers current (see
 "Files that change on disk").

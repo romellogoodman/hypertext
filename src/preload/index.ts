@@ -4,7 +4,8 @@ import type {
   HypertextApi,
   MenuAction,
   TabAction,
-  WorkspaceEvent
+  WorkspaceEvent,
+  IndentAction
 } from '../shared/types'
 import type { SearchDone, SearchFileResult } from '../shared/search'
 
@@ -51,6 +52,15 @@ const api: HypertextApi = {
     return () => ipcRenderer.removeListener('tab-action', listener)
   },
   openFileDialog: () => ipcRenderer.invoke('open-file-dialog'),
+  getSettings: () => ipcRenderer.invoke('get-settings'),
+  updateSettings: (patch) => ipcRenderer.invoke('update-settings', patch),
+  getSettingsPath: () => ipcRenderer.invoke('get-settings-path'),
+  showIndentMenu: (current) => ipcRenderer.send('show-indent-menu', current),
+  onIndentAction: (callback) => {
+    const listener = (_event: unknown, action: IndentAction): void => callback(action)
+    ipcRenderer.on('indent-action', listener)
+    return () => ipcRenderer.removeListener('indent-action', listener)
+  },
   onContextAction: (callback) => {
     const listener = (_event: unknown, action: ContextAction): void => callback(action)
     ipcRenderer.on('context-action', listener)

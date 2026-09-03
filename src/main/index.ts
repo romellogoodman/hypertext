@@ -8,7 +8,8 @@ import { installMenu } from './menu'
 import * as store from './fs'
 import { log } from './log'
 import { Workspace } from './workspace'
-import { showContextMenu, showTabMenu } from './contextMenu'
+import { showContextMenu, showIndentMenu, showTabMenu } from './contextMenu'
+import { getSettings, loadSettings, settingsPath, updateSettings } from './settings'
 import { addRecent, loadRecent } from './recent'
 import {
   cancelSearch,
@@ -201,6 +202,13 @@ function registerIpc(): void {
     const win = BrowserWindow.fromWebContents(event.sender)
     if (win) showTabMenu(win, target)
   })
+  ipcMain.handle('get-settings', () => getSettings())
+  ipcMain.handle('update-settings', (_event, patch) => updateSettings(patch))
+  ipcMain.handle('get-settings-path', () => store.allowPath(settingsPath()))
+  ipcMain.on('show-indent-menu', (event, current) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (win) showIndentMenu(win, current)
+  })
   ipcMain.handle('open-file-dialog', async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     if (process.env.HYPERTEXT_AUTO_CONFIRM && process.env.HYPERTEXT_OPEN_FILE_PATH) {
@@ -289,7 +297,7 @@ if (process.env.HYPERTEXT_USER_DATA)
 
 app.whenReady().then(async () => {
   electronApp.setAppUserModelId('com.romellogoodman.hypertext')
-  await loadRecent()
+  await Promise.all([loadRecent(), loadSettings()])
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)

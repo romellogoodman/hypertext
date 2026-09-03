@@ -28,6 +28,7 @@ export type CommandId =
   | 'quick-open'
   | 'command-palette'
   | 'keyboard-shortcuts'
+  | 'open-settings'
 
 export type MenuName = 'file' | 'view' | 'go' | 'help'
 
@@ -67,6 +68,7 @@ export const COMMANDS: readonly Command[] = [
     menu: 'file',
     group: 3
   },
+  { id: 'open-settings', label: 'Settings…', accelerator: 'CmdOrCtrl+,', menu: 'file', group: 5 },
   {
     id: 'reveal-in-finder',
     label: 'Reveal in Finder',

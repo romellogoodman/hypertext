@@ -1,10 +1,14 @@
 import { useEffect, useRef } from 'react'
 import * as monaco from 'monaco-editor'
+import type { Settings } from '@shared/settings'
 
 const LARGE_FILE_CHARS = 5_000_000
 
 interface Props {
   model: monaco.editor.ITextModel | null
+  settings: Settings
+  /** Keep the instance alive but out of view (the Settings tab is showing). */
+  hidden?: boolean
   /** Called once with the editor instance. Must be a stable function. */
   onReady: (editor: monaco.editor.IStandaloneCodeEditor | null) => void
 }
@@ -12,7 +16,7 @@ interface Props {
 // A single Monaco editor instance that lives for the life of the app. Files
 // are swapped in by changing the model; scroll and cursor positions are saved
 // per model so returning to a file lands where you left it.
-export function EditorPane({ model, onReady }: Props): React.JSX.Element {
+export function EditorPane({ model, settings, hidden = false, onReady }: Props): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const viewStates = useRef(new Map<string, monaco.editor.ICodeEditorViewState | null>())
@@ -23,12 +27,13 @@ export function EditorPane({ model, onReady }: Props): React.JSX.Element {
     const editor = monaco.editor.create(container, {
       model: null,
       automaticLayout: true,
-      fontFamily: '"SF Mono", Menlo, Monaco, "JetBrains Mono", "Fira Code", Consolas, monospace',
-      fontSize: 13,
+      fontFamily: settings.fontFamily,
+      fontSize: settings.fontSize,
+      wordWrap: settings.wordWrap ? 'on' : 'off',
       lineHeight: 20,
       fontLigatures: true,
       tabSize: 2,
-      minimap: { enabled: true },
+      minimap: { enabled: settings.minimap },
       fixedOverflowWidgets: true,
       scrollBeyondLastLine: false,
       smoothScrolling: true,
@@ -46,7 +51,16 @@ export function EditorPane({ model, onReady }: Props): React.JSX.Element {
       editor.dispose()
       editorRef.current = null
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- settings are applied by the effect below
   }, [onReady])
+
+  useEffect(() => {
+    editorRef.current?.updateOptions({
+      fontFamily: settings.fontFamily,
+      fontSize: settings.fontSize,
+      wordWrap: settings.wordWrap ? 'on' : 'off'
+    })
+  }, [settings.fontFamily, settings.fontSize, settings.wordWrap])
 
   useEffect(() => {
     const editor = editorRef.current
@@ -64,13 +78,13 @@ export function EditorPane({ model, onReady }: Props): React.JSX.Element {
         ? {
             occurrencesHighlight: 'off',
             folding: false,
-            minimap: { enabled: true, renderCharacters: false },
+            minimap: { enabled: settings.minimap, renderCharacters: false },
             wordBasedSuggestions: 'off'
           }
         : {
             occurrencesHighlight: 'singleFile',
             folding: true,
-            minimap: { enabled: true, renderCharacters: true },
+            minimap: { enabled: settings.minimap, renderCharacters: true },
             wordBasedSuggestions: 'currentDocument'
           }
     )
@@ -79,7 +93,7 @@ export function EditorPane({ model, onReady }: Props): React.JSX.Element {
       if (saved) editor.restoreViewState(saved)
       editor.focus()
     }
-  }, [model])
+  }, [model, settings.minimap])
 
-  return <div ref={containerRef} className="editor" />
+  return <div ref={containerRef} className="editor" hidden={hidden} />
 }

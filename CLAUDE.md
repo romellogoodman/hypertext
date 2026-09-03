@@ -3,8 +3,8 @@
 A small Electron text editor in the shape of VS Code's core: open a folder,
 browse it in the sidebar, edit in Monaco with real TextMate highlighting and
 Shiki's bundled themes, with tabs and split panes, a Cmd+P command bar,
-search across files, and git status in the tree. No extensions, no settings
-UI.
+search across files, and git status in the tree. No extensions; the only
+settings are one JSON file with a small form over it (`Cmd+,`).
 
 ## Why it looks like this
 

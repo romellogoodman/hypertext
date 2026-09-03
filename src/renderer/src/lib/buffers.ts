@@ -1,4 +1,5 @@
 import * as monaco from 'monaco-editor'
+import { isUntitled } from './paths'
 
 // One Monaco text model per opened file, keyed by absolute path. Models keep
 // their own undo stack and content, so switching files never loses edits.
@@ -7,6 +8,17 @@ import * as monaco from 'monaco-editor'
 // saved state count as clean, and it is O(1) per keystroke.
 
 type Listener = () => void
+
+export interface Indentation {
+  tabSize: number
+  insertSpaces: boolean
+  detect: boolean
+}
+
+/** Untitled buffers are `untitled:Name`; everything else is a file path. */
+function uriFor(path: string): monaco.Uri {
+  return isUntitled(path) ? monaco.Uri.parse(path) : monaco.Uri.file(path)
+}
 
 export class BufferStore {
   private savedVersions = new Map<string, number>()
@@ -18,14 +30,18 @@ export class BufferStore {
   private listeners = new Set<Listener>()
 
   get(path: string): monaco.editor.ITextModel | null {
-    return monaco.editor.getModel(monaco.Uri.file(path))
+    return monaco.editor.getModel(uriFor(path))
   }
 
   /** Create a model for `path` with `content`, or return the existing one. */
-  open(path: string, content: string): monaco.editor.ITextModel {
+  open(path: string, content: string, indent?: Indentation): monaco.editor.ITextModel {
     const existing = this.get(path)
     if (existing) return existing
-    const model = monaco.editor.createModel(content, undefined, monaco.Uri.file(path))
+    const model = monaco.editor.createModel(content, undefined, uriFor(path))
+    if (indent) {
+      model.updateOptions({ tabSize: indent.tabSize, insertSpaces: indent.insertSpaces })
+      if (indent.detect) model.detectIndentation(indent.insertSpaces, indent.tabSize)
+    }
     this.savedVersions.set(path, model.getAlternativeVersionId())
     this.savedHash.set(path, hashText(content))
     this.subscriptions.set(

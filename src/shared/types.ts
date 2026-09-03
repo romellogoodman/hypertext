@@ -3,6 +3,7 @@
 
 import type { CommandId } from './commands'
 import type { SearchDone, SearchFileResult, SearchOptions, SearchRequest } from './search'
+import type { Settings } from './settings'
 
 export interface DirEntry {
   name: string
@@ -53,6 +54,9 @@ export interface ContextTarget {
   isDirectory: boolean
   isRoot: boolean
 }
+
+export type IndentAction =
+  'spaces-2' | 'spaces-4' | 'spaces-8' | 'tabs' | 'convert-to-spaces' | 'convert-to-tabs' | 'detect'
 
 /** A right-clicked tab. */
 export interface TabTarget {
@@ -119,6 +123,13 @@ export interface HypertextApi {
   onTabAction(callback: (action: TabAction) => void): () => void
   /** Native open dialog for a single file anywhere. Null if cancelled. */
   openFileDialog(): Promise<string | null>
+  getSettings(): Promise<Settings>
+  updateSettings(patch: Partial<Settings>): Promise<Settings>
+  /** Absolute path of settings.json, allowed for opening as a tab. */
+  getSettingsPath(): Promise<string>
+  /** Native popup for the status bar's indentation item. */
+  showIndentMenu(current: { insertSpaces: boolean; tabSize: number }): void
+  onIndentAction(callback: (action: IndentAction) => void): () => void
   onContextAction(callback: (action: ContextAction) => void): () => void
   /** Synchronous native dialog. True means the user chose to discard unsaved changes. */
   confirmDiscard(count: number): boolean

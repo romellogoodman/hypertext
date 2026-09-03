@@ -28,5 +28,13 @@ export function isUntitled(path: string): boolean {
 
 /** Tab and status labels: the file name, or the untitled buffer's name. */
 export function displayName(path: string): string {
+  if (path === SETTINGS_PATH) return 'Settings'
   return isUntitled(path) ? path.slice(UNTITLED_SCHEME.length) : basename(path)
+}
+
+/** The Settings tab is a virtual path with no buffer behind it. */
+export const SETTINGS_PATH = 'settings:'
+
+export function isVirtual(path: string): boolean {
+  return isUntitled(path) || path === SETTINGS_PATH
 }

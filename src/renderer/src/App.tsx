@@ -14,7 +14,18 @@ import { applyChromeTheme } from './lib/chrome'
 import fuzzysort from 'fuzzysort'
 import { BufferStore, applyMinimalEdit } from './lib/buffers'
 import { loadSetting, saveSetting } from './lib/storage'
-import { UNTITLED_SCHEME, basename, dirname, displayName, isInside, isUntitled } from './lib/paths'
+import {
+  SETTINGS_PATH,
+  UNTITLED_SCHEME,
+  basename,
+  dirname,
+  displayName,
+  isInside,
+  isUntitled,
+  isVirtual
+} from './lib/paths'
+import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
+import { SettingsView } from './components/SettingsView'
 import { hasPrimaryModifier } from './lib/keys'
 import { GitDecorations } from './lib/git'
 import { workspaceStore } from './lib/workspaceStore'
@@ -90,6 +101,9 @@ export default function App(): React.JSX.Element {
   const [themeId, setThemeId] = useState(() => loadSetting('theme') ?? DEFAULT_THEME)
   const [sidebarVisible, setSidebarVisible] = useState(() => loadSetting('sidebar') !== 'hidden')
   const [sidebarWidth, setSidebarWidth] = useState(() => Number(loadSetting('sidebarWidth')) || 240)
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
+  const settingsRef = useRef<Settings>(DEFAULT_SETTINGS)
+  const [indentVersion, setIndentVersion] = useState(0)
   const [files, setFiles] = useState<string[]>([])
   const [bar, setBar] = useState<BarSession | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -161,6 +175,30 @@ export default function App(): React.JSX.Element {
     saveSetting('sidebarWidth', String(sidebarWidth))
   }, [sidebarWidth])
 
+  useEffect(() => {
+    window.api.getSettings().then(setSettings, () => {})
+  }, [])
+
+  useEffect(() => {
+    settingsRef.current = settings
+  }, [settings])
+
+  const changeSettings = useCallback((patch: Partial<Settings>) => {
+    setSettings((current) => ({ ...current, ...patch }))
+    window.api
+      .updateSettings(patch)
+      .then(setSettings, (error) => setNotice(`Settings not saved: ${errorMessage(error)}`))
+  }, [])
+
+  const indentationFor = useCallback(
+    (): { tabSize: number; insertSpaces: boolean; detect: boolean } => ({
+      tabSize: settingsRef.current.tabSize,
+      insertSpaces: settingsRef.current.insertSpaces,
+      detect: settingsRef.current.detectIndentation
+    }),
+    []
+  )
+
   const resizeSidebar = useCallback((width: number) => {
     setSidebarWidth(Math.round(Math.max(160, Math.min(640, width))))
   }, [])
@@ -172,50 +210,57 @@ export default function App(): React.JSX.Element {
       saveSetting(
         `layout:${root}`,
         JSON.stringify(
-          serializeLayout(withoutPaths(layout, isUntitled), (path) => toRelative(root, path))
+          serializeLayout(withoutPaths(layout, isVirtual), (path) => toRelative(root, path))
         )
       )
     }, 300)
     return () => window.clearTimeout(timer)
   }, [layout, root])
 
-  const ensureBuffer = useCallback(async (path: string): Promise<boolean> => {
-    if (buffers.get(path)) return true
-    try {
-      buffers.open(path, await window.api.readFile(path))
-      return true
-    } catch (error) {
-      setNotice(`${basename(path)}: ${errorMessage(error)}`)
-      return false
-    }
-  }, [])
+  const ensureBuffer = useCallback(
+    async (path: string): Promise<boolean> => {
+      if (buffers.get(path)) return true
+      try {
+        buffers.open(path, await window.api.readFile(path), indentationFor())
+        return true
+      } catch (error) {
+        setNotice(`${basename(path)}: ${errorMessage(error)}`)
+        return false
+      }
+    },
+    [indentationFor]
+  )
 
   // Bring back the layout saved for this folder, dropping files that no longer open.
-  const restoreLayout = useCallback(async (folder: string): Promise<Layout | null> => {
-    const raw = loadSetting(`layout:${folder}`)
-    if (!raw) return null
-    try {
-      const saved = deserializeLayout(
-        JSON.parse(raw),
-        (rel) => `${folder}/${rel}`,
-        () => true
-      )
-      if (!saved) return null
-      const failed = new Set<string>()
-      await Promise.all(
-        allOpenPaths(saved).map(async (path) => {
-          try {
-            if (!buffers.get(path)) buffers.open(path, await window.api.readFile(path))
-          } catch {
-            failed.add(path)
-          }
-        })
-      )
-      return withoutPaths(saved, (path) => failed.has(path))
-    } catch {
-      return null
-    }
-  }, [])
+  const restoreLayout = useCallback(
+    async (folder: string): Promise<Layout | null> => {
+      const raw = loadSetting(`layout:${folder}`)
+      if (!raw) return null
+      try {
+        const saved = deserializeLayout(
+          JSON.parse(raw),
+          (rel) => `${folder}/${rel}`,
+          () => true
+        )
+        if (!saved) return null
+        const failed = new Set<string>()
+        await Promise.all(
+          allOpenPaths(saved).map(async (path) => {
+            try {
+              if (!buffers.get(path))
+                buffers.open(path, await window.api.readFile(path), indentationFor())
+            } catch {
+              failed.add(path)
+            }
+          })
+        )
+        return withoutPaths(saved, (path) => failed.has(path))
+      } catch {
+        return null
+      }
+    },
+    [indentationFor]
+  )
 
   const openFolder = useCallback(
     async (path?: string) => {
@@ -643,10 +688,10 @@ export default function App(): React.JSX.Element {
     let name = 'Untitled'
     for (let n = 2; taken.has(name); n++) name = `Untitled ${n}`
     const path = `${UNTITLED_SCHEME}${name}`
-    buffers.open(path, '')
+    buffers.open(path, '', indentationFor())
     setLayout((current) => openInGroup(current, current.activeGroup, path))
     setNotice(null)
-  }, [openPaths])
+  }, [openPaths, indentationFor])
 
   // Save As for any buffer. The tab moves to the chosen path and, for a file
   // inside the folder, the watcher will show it in the tree.
@@ -667,7 +712,7 @@ export default function App(): React.JSX.Element {
       if (!target) return
       if (target !== path) {
         buffers.close(path)
-        buffers.open(target, content)
+        buffers.open(target, content, indentationFor())
         const remap = (candidate: string): string => (candidate === path ? target : candidate)
         setLayout((current) => remapPaths(current, remap))
         setClosedTabs((stack) => stack.map(remap))
@@ -682,7 +727,59 @@ export default function App(): React.JSX.Element {
         1500
       )
     },
-    [root]
+    [root, indentationFor]
+  )
+
+  // Trim trailing whitespace and add a final newline when the settings ask
+  // for it, as edits on the model so they are undoable and the buffer stays
+  // in sync with what hits the disk.
+  const applySaveTransforms = useCallback((model: monaco.editor.ITextModel) => {
+    const { trimTrailingWhitespace, insertFinalNewline } = settingsRef.current
+    const edits: monaco.editor.IIdentifiedSingleEditOperation[] = []
+    if (trimTrailingWhitespace) {
+      for (let line = 1; line <= model.getLineCount(); line++) {
+        const text = model.getLineContent(line)
+        const trimmed = text.trimEnd()
+        if (trimmed.length !== text.length) {
+          edits.push({
+            range: new monaco.Range(line, trimmed.length + 1, line, text.length + 1),
+            text: ''
+          })
+        }
+      }
+    }
+    if (insertFinalNewline) {
+      const last = model.getLineCount()
+      if (model.getLineContent(last).length > 0) {
+        const column = model.getLineMaxColumn(last)
+        edits.push({ range: new monaco.Range(last, column, last, column), text: model.getEOL() })
+      }
+    }
+    if (edits.length) model.pushEditOperations([], edits, () => null)
+  }, [])
+
+  // Save one file buffer (not untitled). Shared by Cmd+S and autosave.
+  const savePath = useCallback(
+    async (path: string, quiet = false) => {
+      const model = buffers.get(path)
+      if (!model || isVirtual(path)) return
+      applySaveTransforms(model)
+      try {
+        const text = model.getValue()
+        await window.api.writeFile(path, text)
+        buffers.markSaved(path, text)
+        if (!quiet) {
+          setNotice(`Saved ${basename(path)}`)
+          window.setTimeout(
+            () => setNotice((current) => (current?.startsWith('Saved ') ? null : current)),
+            1500
+          )
+        }
+      } catch (error) {
+        setNotice(`Save failed: ${errorMessage(error)}`)
+      }
+    },
+    [applySaveTransforms]
   )
 
   const saveActive = useCallback(async () => {
@@ -704,19 +801,83 @@ export default function App(): React.JSX.Element {
         return
       }
     }
-    try {
-      const text = model.getValue()
-      await window.api.writeFile(activePath, text)
-      buffers.markSaved(activePath, text)
-      setNotice(`Saved ${basename(activePath)}`)
-      window.setTimeout(
-        () => setNotice((current) => (current?.startsWith('Saved ') ? null : current)),
-        1500
-      )
-    } catch (error) {
-      setNotice(`Save failed: ${errorMessage(error)}`)
+    await savePath(activePath)
+  }, [activePath, saveAs, savePath])
+
+  // Autosave: after the configured quiet period, save dirty file buffers
+  // that are not in conflict. Untitled buffers still need a name from you.
+  useEffect(() => {
+    if (settings.autosaveDelay <= 0) return
+    const timers = new Map<string, number>()
+    const unsubscribe = buffers.subscribe(() => {
+      for (const path of buffers.dirtyPaths()) {
+        if (isVirtual(path) || buffers.hasConflict(path)) continue
+        if (timers.has(path)) window.clearTimeout(timers.get(path))
+        timers.set(
+          path,
+          window.setTimeout(() => {
+            timers.delete(path)
+            if (buffers.isDirty(path) && !buffers.hasConflict(path)) void savePath(path, true)
+          }, settings.autosaveDelay)
+        )
+      }
+    })
+    return () => {
+      unsubscribe()
+      for (const timer of timers.values()) window.clearTimeout(timer)
     }
-  }, [activePath, saveAs])
+  }, [settings.autosaveDelay, savePath])
+
+  // Indentation shown in the status bar follows the active model's options.
+  useEffect(() => {
+    if (!activeModel) return
+    const subscription = activeModel.onDidChangeOptions(() => setIndentVersion((v) => v + 1))
+    return () => subscription.dispose()
+  }, [activeModel])
+
+  useEffect(
+    () =>
+      window.api.onIndentAction((action) => {
+        const model = activeModel
+        const editor = activeEditor()
+        if (!model) return
+        switch (action) {
+          case 'spaces-2':
+          case 'spaces-4':
+          case 'spaces-8':
+            model.updateOptions({
+              insertSpaces: true,
+              tabSize: Number(action.slice('spaces-'.length))
+            })
+            break
+          case 'tabs':
+            model.updateOptions({ insertSpaces: false })
+            break
+          case 'convert-to-spaces':
+            void editor?.getAction('editor.action.indentationToSpaces')?.run()
+            break
+          case 'convert-to-tabs':
+            void editor?.getAction('editor.action.indentationToTabs')?.run()
+            break
+          case 'detect':
+            model.detectIndentation(settingsRef.current.insertSpaces, settingsRef.current.tabSize)
+            break
+        }
+      }),
+    [activeModel, activeEditor]
+  )
+
+  const openSettingsTab = useCallback(() => {
+    setLayout((current) => openInGroup(current, current.activeGroup, SETTINGS_PATH))
+  }, [])
+
+  const openSettingsFile = useCallback(async () => {
+    try {
+      await openFile(await window.api.getSettingsPath())
+    } catch (error) {
+      setNotice(`Couldn't open settings file: ${errorMessage(error)}`)
+    }
+  }, [openFile])
 
   const gotoLine = useCallback(
     (line: number) => {
@@ -951,6 +1112,9 @@ export default function App(): React.JSX.Element {
         case 'keyboard-shortcuts':
           setSheetOpen((open) => !open)
           break
+        case 'open-settings':
+          openSettingsTab()
+          break
       }
     },
     [
@@ -966,6 +1130,7 @@ export default function App(): React.JSX.Element {
       openFile,
       openBar,
       showSearch,
+      openSettingsTab,
       activeEditor,
       activePath,
       closedTabs,
@@ -1031,7 +1196,7 @@ export default function App(): React.JSX.Element {
   const appClass = ['app', isMac && 'is-mac', !sidebarVisible && 'sidebar-hidden']
     .filter(Boolean)
     .join(' ')
-  const showEmpty = groupIds.length === 1 && !activeModel
+  const showEmpty = groupIds.length === 1 && !activeModel && activePath !== SETTINGS_PATH
 
   return (
     <WorkspaceContext.Provider value={workspace}>
@@ -1088,6 +1253,14 @@ export default function App(): React.JSX.Element {
                         active={id === layout.activeGroup}
                         multiple={groupIds.length > 1}
                         model={group.active ? buffers.get(group.active) : null}
+                        settings={settings}
+                        settingsView={
+                          <SettingsView
+                            settings={settings}
+                            onChange={changeSettings}
+                            onOpenFile={() => void openSettingsFile()}
+                          />
+                        }
                         dirty={dirty}
                         conflicts={conflicts}
                         onActivate={() => setActiveGroup(id)}
@@ -1140,6 +1313,14 @@ export default function App(): React.JSX.Element {
           activePath={activePath}
           isDirty={activePath !== null && dirty.has(activePath)}
           language={activeModel ? languageDisplayName(activeModel.getLanguageId()) : null}
+          indent={
+            activeModel && indentVersion >= 0
+              ? {
+                  insertSpaces: activeModel.getOptions().insertSpaces,
+                  tabSize: activeModel.getOptions().tabSize
+                }
+              : null
+          }
           notice={
             notice ??
             (activePath && conflicts.has(activePath)

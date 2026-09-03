@@ -86,7 +86,13 @@ try {
   page = await app.firstWindow()
   page.on('pageerror', (error) => consoleErrors.push(`pageerror: ${error.message}`))
   page.on('console', (message) => {
-    if (message.type() === 'error') consoleErrors.push(`console.error: ${message.text()}`)
+    if (message.type() !== 'error') return
+    // Monaco's word highlighter shares one query across editors and awaits a
+    // model reference before reading it; a cursor or focus change in between
+    // nulls the query and it logs a TypeError it has already caught. Benign,
+    // and not ours (wordHighlighter.js, `query.modelInfo` after the await).
+    if (message.text().includes('Unexpected error during occurrence request')) return
+    consoleErrors.push(`console.error: ${message.text()}`)
   })
 
   await step('opens the folder from argv and lists it', async () => {
@@ -295,6 +301,82 @@ try {
       null,
       { timeout: 10_000 }
     )
+  })
+
+  await step('shows indentation in the status bar and changes it from the menu', async () => {
+    await clickNode('src')
+    await clickNode('index.ts')
+    await page.waitForFunction(
+      () => document.querySelector('.statusbar-item')?.textContent === 'Spaces: 2',
+      null,
+      { timeout: 10_000 }
+    )
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.send('indent-action', 'spaces-4')
+    })
+    await page.waitForFunction(
+      () => document.querySelector('.statusbar-item')?.textContent === 'Spaces: 4',
+      null,
+      { timeout: 5_000 }
+    )
+  })
+
+  await step(
+    'changes a setting in the Settings tab and it reaches settings.json and the editor',
+    async () => {
+      await app.evaluate(({ Menu }) =>
+        Menu.getApplicationMenu().getMenuItemById('open-settings').click()
+      )
+      await page.waitForSelector('.settings-view', { timeout: 5_000 })
+      await page.locator('input[name="fontSize"]').fill('16')
+      const settingsFile = path.join(userData, 'settings.json')
+      const readSettings = () => {
+        try {
+          return JSON.parse(fs.readFileSync(settingsFile, 'utf8'))
+        } catch {
+          return {}
+        }
+      }
+      for (let i = 0; i < 20 && readSettings().fontSize !== 16; i++) {
+        await page.waitForTimeout(250)
+      }
+      const saved = readSettings()
+      if (saved.fontSize !== 16) throw new Error(`settings.json fontSize is ${saved.fontSize}`)
+      await page.locator('select[name="autosaveDelay"]').selectOption('1000')
+      await shot('03e-settings')
+      await app.evaluate(({ Menu }) =>
+        Menu.getApplicationMenu().getMenuItemById('close-tab').click()
+      )
+      await page.waitForFunction(() => !document.querySelector('.settings-view'), null, {
+        timeout: 5_000
+      })
+      // The editor picked up the font size.
+      const fontSize = await page.evaluate(
+        () => getComputedStyle(document.querySelector('.monaco-editor .view-lines')).fontSize
+      )
+      if (fontSize !== '16px') throw new Error(`editor font size is ${fontSize}`)
+    }
+  )
+
+  await step('autosaves a changed file after the configured delay', async () => {
+    await clickNode('script.py')
+    await page.locator('.editor-group.active .monaco-editor .view-lines').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type('  # autosaved')
+    await page.waitForSelector('.tab.active.dirty', { timeout: 5_000 })
+    await page.waitForFunction(() => !document.querySelector('.tab.active.dirty'), null, {
+      timeout: 10_000
+    })
+    const onDisk = fs.readFileSync(path.join(folder, 'script.py'), 'utf8')
+    if (!onDisk.includes('# autosaved')) throw new Error('autosave did not reach disk')
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('open-settings').click()
+    )
+    await page.waitForSelector('.settings-view', { timeout: 5_000 })
+    await page.locator('select[name="autosaveDelay"]').selectOption('0')
+    await page.locator('input[name="fontSize"]').fill('13')
+    await page.waitForTimeout(400)
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
   })
 
   await step('creates an untitled file with New File and saves it with a name', async () => {

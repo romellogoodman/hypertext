@@ -691,6 +691,21 @@ kbd {
   flex: none;
 }
 
+.statusbar-item {
+  padding: 0 4px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+
+.statusbar-item:hover {
+  background: var(--bg-hover);
+  color: var(--fg-editor);
+}
+
 .theme-picker {
   display: inline-flex;
   align-items: center;
@@ -1276,4 +1291,135 @@ kbd {
 .sidebar-sash:hover,
 .resizing-x .sidebar-sash {
   background: linear-gradient(to right, transparent 4px, var(--accent) 4px);
+}
+
+/* Settings tab */
+
+.editor[hidden] {
+  display: none;
+}
+
+.settings-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--bg-editor);
+  color: var(--fg-editor);
+}
+
+.settings-inner {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 28px 32px 48px;
+}
+
+.settings-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.settings-header h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.settings-section {
+  margin: 0 0 22px;
+  padding: 0;
+  border: 0;
+}
+
+.settings-section legend,
+.settings-section h2 {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.settings-row:first-of-type {
+  border-top: 0;
+}
+
+.settings-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.settings-hint {
+  font-size: 11.5px;
+  color: var(--fg-muted);
+}
+
+.settings-control {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.settings-control input[type='text'],
+.settings-control input[type='number'],
+.settings-control select {
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--border-input);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--fg-input);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.settings-control input[type='number'] {
+  width: 80px;
+}
+
+.settings-control input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+
+.settings-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.cta.secondary {
+  background: var(--bg-pill);
+  color: var(--fg-editor);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: default;
+}
+
+.link:hover {
+  text-decoration: underline;
 }

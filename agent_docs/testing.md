@@ -35,7 +35,8 @@ const app = await electron.launch({
 const page = await app.firstWindow()
 ```
 
-- `HYPERTEXT_USER_DATA` points localStorage at a scratch directory so a run
+- `HYPERTEXT_USER_DATA` points localStorage, `settings.json`, and
+  `recent-folders.json` at a scratch directory so a run
   never sees or changes the real last folder, theme, or layouts.
 - `HYPERTEXT_AUTO_CONFIRM=1` makes every native confirmation dialog answer
   yes (delete, replace all). `HYPERTEXT_SAVE_AS_PATH` answers the Save As
@@ -58,6 +59,17 @@ const page = await app.firstWindow()
 - **Tab menu choices** are injected the same way with `tab-action`
   (`{ action: 'close-others', path, groupId }`); the group id is the
   `data-group` attribute on `.editor-group`.
+- **Indentation menu choices** (native too) are injected as `indent-action`
+  with one of `spaces-2`, `spaces-4`, `spaces-8`, `tabs`,
+  `convert-to-spaces`, `convert-to-tabs`, `detect`. The status bar button is
+  `.statusbar-item`.
+- **Settings**: click the `open-settings` menu item, wait for
+  `.settings-view`, and fill inputs by name (`input[name="fontSize"]`,
+  `select[name="autosaveDelay"]`). The file lands in
+  `HYPERTEXT_USER_DATA/settings.json`; poll it with a tolerant JSON parse
+  and put it back to defaults at the end of the step or later steps inherit
+  the change (the smoke's autosave step resets `autosaveDelay` and
+  `fontSize`).
 - **Context menu choices** cannot be clicked either (native). Send the
   message main would have sent: `webContents.send('context-action', { action: 'new-file', path })`
   from `app.evaluate(({ BrowserWindow }, payload) => ...)`.
@@ -77,6 +89,16 @@ const page = await app.firstWindow()
   test; the watcher is real.
 - **Git**: `copyFixture()` turns the temp folder into a repo with one commit
   so the branch and untracked tints have something to show.
+
+## Known noise
+
+The smoke fails on any renderer `console.error` except one: Monaco's
+"Unexpected error during occurrence request ... reading 'modelInfo'". The
+word highlighter keeps one static query for all editors, awaits a model
+reference, then reads the query without re-checking it; a cursor or focus
+change during that await nulls it. Monaco catches and logs the error itself.
+It shows up with several editor groups or quick focus changes and is filtered
+in `scripts/smoke.mjs`. Anything else that appears there is a real problem.
 
 ## Reading state back
 

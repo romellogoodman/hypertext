@@ -1,7 +1,13 @@
 import { BrowserWindow, Menu, clipboard, shell, type MenuItemConstructorOptions } from 'electron'
 import { spawn } from 'child_process'
 import path from 'path'
-import type { ContextAction, ContextTarget, TabAction, TabTarget } from '../shared/types'
+import type {
+  ContextAction,
+  ContextTarget,
+  IndentAction,
+  TabAction,
+  TabTarget
+} from '../shared/types'
 import { getRoot } from './fs'
 
 // Native right-click menu for the file tree. Items main can finish on its
@@ -109,5 +115,36 @@ export function showTabMenu(win: BrowserWindow, target: TabTarget): void {
       }
     )
   }
+  Menu.buildFromTemplate(template).popup({ window: win })
+}
+
+/** The status bar's indentation popup. */
+export function showIndentMenu(
+  win: BrowserWindow,
+  current: { insertSpaces: boolean; tabSize: number }
+): void {
+  const send = (action: IndentAction): void => win.webContents.send('indent-action', action)
+  const spaces = (size: number): MenuItemConstructorOptions => ({
+    label: `Indent Using Spaces: ${size}`,
+    type: 'checkbox',
+    checked: current.insertSpaces && current.tabSize === size,
+    click: () => send(`spaces-${size}` as IndentAction)
+  })
+  const template: MenuItemConstructorOptions[] = [
+    spaces(2),
+    spaces(4),
+    spaces(8),
+    {
+      label: 'Indent Using Tabs',
+      type: 'checkbox',
+      checked: !current.insertSpaces,
+      click: () => send('tabs')
+    },
+    { type: 'separator' },
+    { label: 'Convert Indentation to Spaces', click: () => send('convert-to-spaces') },
+    { label: 'Convert Indentation to Tabs', click: () => send('convert-to-tabs') },
+    { type: 'separator' },
+    { label: 'Detect Indentation from Content', click: () => send('detect') }
+  ]
   Menu.buildFromTemplate(template).popup({ window: win })
 }
