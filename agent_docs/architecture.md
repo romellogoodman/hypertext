@@ -306,7 +306,9 @@ with a handful of `useState` hooks rather than a store.
   come from `GitDecorations` (`lib/git.ts`); a folder that merely contains
   changes gets `contains:<status>` and a dot instead of a tint. Where these
   ideas came from is in `borrowed.md`.
-- The command bar (`components/CommandBar.tsx`) is the title pill. Open, it
+- The command bar (`components/CommandBar.tsx`) is the search bar in the
+  title strip. Idle, it is a read-only input (`.title-search`) whose
+  placeholder is the folder name; a click or focus opens it. Open, it
   has three modes by prefix: files (fuzzysort over the index, recent files
   when empty), `:` line number, `>` commands. The command list is the shared
   app commands plus Monaco's `getSupportedActions()` captured at open time
@@ -328,8 +330,8 @@ The watcher keeps the tree, index, git status, and open buffers current (see
 
 macOS uses `titleBarStyle: 'hiddenInset'`, so there is no native title bar.
 `App.tsx` renders a full-width 38px `.titlebar` strip that is the drag region;
-`CommandBar.tsx` sits in it as the folder-name pill, and becomes the input
-when opened. Below it the sidebar and the editor are inset panels with
+`CommandBar.tsx` sits in it as a search bar with the folder name as its
+placeholder, and becomes the live input when opened. Below it the sidebar and the editor are inset panels with
 rounded corners and a gap, on a window background (`--bg-app`) computed from
 the theme's darkest chrome color. The editor panel clips to its rounded
 corners, so Monaco runs with `fixedOverflowWidgets` to keep hover and suggest

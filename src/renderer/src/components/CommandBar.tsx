@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import fuzzysort from 'fuzzysort'
+import { Search } from 'react-feather'
 import { basename } from '../lib/paths'
 import { badgeFor } from '../lib/fileBadges'
 import { Keys } from './Keys'
@@ -40,21 +41,37 @@ function highlight<
   return result.highlight((match, index) => <mark key={index}>{match}</mark>)
 }
 
-// The title pill, and when open, an input with a dropdown. Three modes by
-// prefix: nothing for files, ":" for a line number, ">" for commands.
+// The search bar in the title strip. Idle, it is an empty input whose
+// placeholder is the folder name; touching it opens the dropdown. Three
+// modes by prefix: nothing for files, ":" for a line number, ">" for commands.
 export function CommandBar(props: Props): React.JSX.Element {
   const { root, session, onOpen } = props
   if (!session) {
     return (
-      <button type="button" className="title-pill" onClick={onOpen} title={root ?? undefined}>
-        {root ? basename(root) : 'hypertext'}
-      </button>
+      <div className="command-bar idle">
+        <Search className="command-icon" size={12} aria-hidden="true" />
+        <input
+          className="title-search"
+          type="text"
+          readOnly
+          value=""
+          placeholder={root ? basename(root) : 'hypertext'}
+          title={root ?? undefined}
+          aria-label="Search files, or open a command"
+          onMouseDown={(event) => {
+            event.preventDefault()
+            onOpen()
+          }}
+          onFocus={onOpen}
+        />
+      </div>
     )
   }
   return <OpenBar key={session.id} {...props} initialQuery={session.query} />
 }
 
 function OpenBar({
+  root,
   files,
   recent,
   commands,
@@ -138,10 +155,11 @@ function OpenBar({
     ? 'Run a command'
     : query.startsWith(':')
       ? 'Go to line'
-      : 'Search files by name  (: line, > commands)'
+      : `Search files in ${root ? basename(root) : 'this folder'}  (: line, > commands)`
 
   return (
     <div className="command-bar">
+      <Search className="command-icon" size={12} aria-hidden="true" />
       <input
         ref={inputRef}
         className="command-input"

@@ -101,24 +101,30 @@ button {
   -webkit-app-region: drag;
 }
 
-.title-pill {
-  max-width: 40%;
-  padding: 3px 18px;
+/* The idle search bar: same box as the open input, quieter colors, and the
+   folder name centered as its placeholder. */
+.title-search {
+  width: 100%;
+  padding: 3px 28px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg-pill);
   color: inherit;
+  font: inherit;
   font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: default;
-  -webkit-app-region: no-drag;
+  text-align: center;
+  outline: none;
+  cursor: text;
 }
 
-.title-pill:hover {
+.title-search::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+
+.command-bar.idle:hover {
   color: var(--fg-editor);
 }
 
@@ -130,9 +136,18 @@ button {
   -webkit-app-region: no-drag;
 }
 
+.command-icon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  opacity: 0.8;
+}
+
 .command-input {
   width: 100%;
-  padding: 4px 12px;
+  padding: 4px 12px 4px 28px;
   border: 1px solid var(--accent);
   border-radius: 6px;
   background: var(--bg-dropdown);

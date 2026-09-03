@@ -948,7 +948,7 @@ try {
       electronApp.emit('open-file', { preventDefault() {} }, target)
     }, file)
     await page.waitForFunction(
-      (name) => document.querySelector('.title-pill')?.textContent === name,
+      (name) => document.querySelector('.title-search')?.getAttribute('placeholder') === name,
       path.basename(other),
       { timeout: 10_000 }
     )
@@ -966,7 +966,11 @@ try {
       BrowserWindow.getAllWindows()[0].webContents.send('open-path', target)
     }, folder)
     await page.waitForFunction(
-      () => document.querySelector('.titlebar')?.textContent?.includes('hypertext-fixture'),
+      () =>
+        document
+          .querySelector('.title-search')
+          ?.getAttribute('placeholder')
+          ?.startsWith('hypertext-fixture'),
       null,
       { timeout: 10_000 }
     )
@@ -1048,7 +1052,7 @@ try {
     const opened = await cli(['.'], { cwd: cliDir })
     if (opened.code !== 0) throw new Error(`cli exited ${opened.code}: ${opened.stderr}`)
     await page.waitForFunction(
-      (name) => document.querySelector('.titlebar')?.textContent?.includes(name),
+      (name) => document.querySelector('.title-search')?.getAttribute('placeholder') === name,
       path.basename(cliDir),
       { timeout: 15_000 }
     )
@@ -1070,8 +1074,8 @@ try {
       null,
       { timeout: 10_000 }
     )
-    const title = await page.locator('.titlebar').textContent()
-    if (!title.includes(path.basename(cliDir))) throw new Error(`folder switched: ${title}`)
+    const title = await page.locator('.title-search').getAttribute('placeholder')
+    if (title !== path.basename(cliDir)) throw new Error(`folder switched: ${title}`)
   })
 
   await step('creates a file that does not exist yet from the command line', async () => {
