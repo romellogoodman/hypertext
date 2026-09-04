@@ -1,7 +1,7 @@
 import { BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import { COMMANDS, type Command, type CommandId, type MenuName } from '../shared/commands'
-import { clearRecent, recentFolders } from './recent'
+import { clearRecent, recentFolders, tildify } from './recent'
 
 function sendToRenderer(id: CommandId): void {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -17,7 +17,7 @@ function sendOpenPath(target: string): void {
 function recentSubmenu(): MenuItemConstructorOptions {
   const folders = recentFolders()
   const items: MenuItemConstructorOptions[] = folders.map((folder) => ({
-    label: folder.replace(/^\/Users\/[^/]+/, '~'),
+    label: tildify(folder),
     click: () => sendOpenPath(folder)
   }))
   if (items.length) items.push({ type: 'separator' })

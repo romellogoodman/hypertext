@@ -55,6 +55,13 @@ export interface ContextTarget {
   isRoot: boolean
 }
 
+/** A recently opened folder, for the command bar's `~` picker. */
+export interface RecentFolder {
+  path: string
+  /** The path with the home directory shortened to `~`. */
+  display: string
+}
+
 /** One unsaved buffer kept across quits. `path` is a file path or `untitled:Name`. */
 export interface Backup {
   path: string
@@ -112,6 +119,8 @@ export interface HypertextApi {
   confirmOverwrite(name: string): OverwriteChoice
   /** Open a folder. With no argument, shows the native picker. Returns null if cancelled. */
   openFolder(path?: string): Promise<OpenFolderResult | null>
+  /** Recently opened folders that still exist, newest first. */
+  recentFolders(): Promise<RecentFolder[]>
   readDir(path: string): Promise<DirEntry[]>
   readFile(path: string): Promise<string>
   writeFile(path: string, content: string): Promise<void>

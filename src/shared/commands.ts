@@ -29,6 +29,7 @@ export type CommandId =
   | 'find-in-files'
   | 'quick-open'
   | 'command-palette'
+  | 'recent-folders'
   | 'keyboard-shortcuts'
   | 'install-cli'
   | 'open-settings'
@@ -175,6 +176,7 @@ export const COMMANDS: readonly Command[] = [
     menu: 'go',
     group: 1
   },
+  { id: 'recent-folders', label: 'Recent Folders…', accelerator: 'Ctrl+R', menu: 'go', group: 1 },
   {
     id: 'keyboard-shortcuts',
     label: 'Keyboard Shortcuts',

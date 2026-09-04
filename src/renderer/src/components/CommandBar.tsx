@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import fuzzysort from 'fuzzysort'
-import { Search } from 'react-feather'
-import { basename } from '../lib/paths'
+import { Folder, Search } from 'react-feather'
+import type { RecentFolder } from '@shared/types'
+import { basename, dirname } from '../lib/paths'
 import { badgeFor } from '../lib/fileBadges'
 import { Keys } from './Keys'
 
@@ -20,15 +21,19 @@ interface Props {
   files: string[]
   /** Root-relative paths of recently opened files, most recent first. */
   recent: string[]
+  /** Other folders opened recently, newest first, for the `~` picker. */
+  folders: RecentFolder[]
   commands: PaletteCommand[]
   onOpen: () => void
   onClose: () => void
   onOpenFile: (relativePath: string) => void
+  onOpenFolder: (path: string) => void
   onGotoLine: (line: number) => void
 }
 
 type Item =
   | { kind: 'file'; path: string; parts: React.ReactNode }
+  | { kind: 'folder'; folder: RecentFolder; parts: React.ReactNode }
   | { kind: 'command'; command: PaletteCommand; parts: React.ReactNode }
   | { kind: 'line'; line: number }
   | { kind: 'empty'; message: string }
@@ -42,8 +47,9 @@ function highlight<
 }
 
 // The search bar in the title strip. Idle, it is an empty input whose
-// placeholder is the folder name; touching it opens the dropdown. Three
-// modes by prefix: nothing for files, ":" for a line number, ">" for commands.
+// placeholder is the folder name; touching it opens the dropdown. Four
+// modes by prefix: nothing for files, ":" for a line number, ">" for
+// commands, "~" for recent folders.
 export function CommandBar(props: Props): React.JSX.Element {
   const { root, session, onOpen } = props
   if (!session) {
@@ -74,9 +80,11 @@ function OpenBar({
   root,
   files,
   recent,
+  folders,
   commands,
   onClose,
   onOpenFile,
+  onOpenFolder,
   onGotoLine,
   initialQuery
 }: Props & { initialQuery: string }): React.JSX.Element {
@@ -108,6 +116,18 @@ function OpenBar({
         return [{ kind: 'empty', message: 'Type a line number' }]
       return [{ kind: 'line', line }]
     }
+    if (query.startsWith('~')) {
+      const text = query.slice(1).trim()
+      if (folders.length === 0) return [{ kind: 'empty', message: 'No other recent folders' }]
+      if (!text) return folders.map((folder) => ({ kind: 'folder', folder, parts: folder.display }))
+      const results = fuzzysort.go(text, folders, { key: 'display', limit: LIMIT })
+      if (results.length === 0) return [{ kind: 'empty', message: 'No matching folders' }]
+      return results.map((result) => ({
+        kind: 'folder',
+        folder: result.obj,
+        parts: highlight(result)
+      }))
+    }
     const text = query.trim()
     if (!text) {
       if (recent.length === 0 && files.length === 0)
@@ -122,7 +142,7 @@ function OpenBar({
       path: result.target,
       parts: highlight(result)
     }))
-  }, [query, files, recent, commands])
+  }, [query, files, recent, folders, commands])
 
   useEffect(() => {
     listRef.current?.children[selected]?.scrollIntoView({ block: 'nearest' })
@@ -130,6 +150,7 @@ function OpenBar({
 
   function choose(item: Item): void {
     if (item.kind === 'file') onOpenFile(item.path)
+    else if (item.kind === 'folder') onOpenFolder(item.folder.path)
     else if (item.kind === 'command') item.command.run()
     else if (item.kind === 'line') onGotoLine(item.line)
     else return
@@ -155,7 +176,9 @@ function OpenBar({
     ? 'Run a command'
     : query.startsWith(':')
       ? 'Go to line'
-      : `Search files in ${root ? basename(root) : 'this folder'}  (: line, > commands)`
+      : query.startsWith('~')
+        ? 'Switch to a recent folder'
+        : `Search files in ${root ? basename(root) : 'this folder'}  (: line, > commands, ~ folders)`
 
   return (
     <div className="command-bar">
@@ -204,6 +227,20 @@ function OpenBar({
                 <span className="result-label">
                   <span className="result-name">{basename(item.path)}</span>
                   {dir && <span className="result-dir">{dir}</span>}
+                </span>
+                <span className="result-parts">{item.parts}</span>
+              </li>
+            )
+          }
+          if (item.kind === 'folder') {
+            return (
+              <li key={`d:${item.folder.path}`} {...common}>
+                <span className="icon-slot">
+                  <Folder className="folder-icon" size={13} aria-hidden="true" />
+                </span>
+                <span className="result-label">
+                  <span className="result-name">{basename(item.folder.path)}</span>
+                  <span className="result-dir">{dirname(item.folder.display)}</span>
                 </span>
                 <span className="result-parts">{item.parts}</span>
               </li>

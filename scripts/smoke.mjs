@@ -1040,11 +1040,25 @@ try {
     fs.rmSync(other, { recursive: true, force: true })
   })
 
-  await step('keeps unsaved buffers across a quit (hot exit)', async () => {
-    // The OS hand-off above switched to another folder; come back to the fixture.
-    await app.evaluate(({ BrowserWindow }, target) => {
-      BrowserWindow.getAllWindows()[0].webContents.send('open-path', target)
-    }, folder)
+  await step('switches folders from the ~ picker', async () => {
+    // The OS hand-off above switched to another folder. The picker leaves the
+    // current folder out, so the fixture is first and Enter brings it back.
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('recent-folders').click()
+    )
+    await page.waitForSelector('.command-input', { timeout: 5_000 })
+    const value = await page.locator('.command-input').inputValue()
+    if (value !== '~') throw new Error(`picker opened with ${JSON.stringify(value)}`)
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('.command-result.selected .result-name')
+          ?.textContent?.startsWith('hypertext-fixture'),
+      null,
+      { timeout: 5_000 }
+    )
+    await shot('04m-recent-folders')
+    await page.keyboard.press('Enter')
     await page.waitForFunction(
       () =>
         document
@@ -1054,6 +1068,9 @@ try {
       null,
       { timeout: 10_000 }
     )
+  })
+
+  await step('keeps unsaved buffers across a quit (hot exit)', async () => {
     await page.waitForFunction(() => document.querySelectorAll('.tab').length > 0, null, {
       timeout: 10_000
     })

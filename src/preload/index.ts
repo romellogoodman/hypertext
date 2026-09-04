@@ -21,6 +21,7 @@ const api: HypertextApi = {
   },
   confirmOverwrite: (name) => ipcRenderer.sendSync('confirm-overwrite', name),
   openFolder: (path) => ipcRenderer.invoke('open-folder', path),
+  recentFolders: () => ipcRenderer.invoke('recent-folders'),
   readDir: (path) => ipcRenderer.invoke('read-dir', path),
   readFile: (path) => ipcRenderer.invoke('read-file', path),
   writeFile: (path, content) => ipcRenderer.invoke('write-file', path, content),

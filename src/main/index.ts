@@ -13,7 +13,7 @@ import { getSettings, loadSettings, settingsPath, updateSettings } from './setti
 import { deleteBackup, listBackups, writeBackup } from './backups'
 import { installCli } from './cliInstall'
 import { startCliServer } from './cliServer'
-import { addRecent, loadRecent } from './recent'
+import { addRecent, existingRecentFolders, loadRecent } from './recent'
 import { registerViewerScheme, serveViewerFiles } from './viewerProtocol'
 import {
   cancelSearch,
@@ -304,6 +304,7 @@ function registerIpc(): void {
     return { root, entries }
   })
 
+  ipcMain.handle('recent-folders', () => existingRecentFolders())
   ipcMain.handle('read-dir', (_event, dir: string) => store.readDir(dir))
   ipcMain.handle('read-file', (_event, file: string) => store.readFile(file))
   ipcMain.handle('write-file', (_event, file: string, content: string) =>

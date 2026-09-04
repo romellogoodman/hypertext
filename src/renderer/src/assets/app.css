@@ -407,6 +407,11 @@ kbd {
   height: 20px;
 }
 
+/* A recent folder in the command bar's ~ picker. */
+.folder-icon {
+  color: var(--fg-muted);
+}
+
 .chevron {
   display: block;
   opacity: 0.65;

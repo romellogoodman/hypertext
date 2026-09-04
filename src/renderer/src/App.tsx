@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as monaco from 'monaco-editor'
-import type { Backup, DirEntry } from '@shared/types'
+import type { Backup, DirEntry, RecentFolder } from '@shared/types'
 import { COMMANDS, type CommandId } from '@shared/commands'
 import { buildSearchRegex, replacementFor, type SearchMatch } from '@shared/search'
 import {
@@ -1074,8 +1074,16 @@ export default function App(): React.JSX.Element {
     [openFolder, openFile, newUntitled, indentationFor, restoreBackups]
   )
 
+  // Other folders for the bar's `~` picker, refreshed each time it opens.
+  const [recentFolders, setRecentFolders] = useState<RecentFolder[]>([])
+
   const openBar = useCallback(
     (query: string) => {
+      void window.api
+        .recentFolders()
+        .then((folders) =>
+          setRecentFolders(folders.filter((folder) => folder.path !== rootRef.current))
+        )
       const editor = activeEditor()
       const editorActions: PaletteCommand[] =
         editor && editor.getModel()
@@ -1333,6 +1341,9 @@ export default function App(): React.JSX.Element {
         case 'command-palette':
           openBar('>')
           break
+        case 'recent-folders':
+          openBar('~')
+          break
         case 'keyboard-shortcuts':
           setSheetOpen((open) => !open)
           break
@@ -1496,10 +1507,12 @@ export default function App(): React.JSX.Element {
             session={bar}
             files={files}
             recent={recentRelative}
+            folders={recentFolders}
             commands={paletteCommands}
             onOpen={() => openBar('')}
             onClose={closeBar}
             onOpenFile={(relative) => void openFile(root ? `${root}/${relative}` : relative)}
+            onOpenFolder={(path) => void openFolder(path)}
             onGotoLine={gotoLine}
           />
         </header>

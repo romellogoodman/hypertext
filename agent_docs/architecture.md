@@ -117,7 +117,8 @@ Close All (sent back as `tab-action`, handled by `closeTabs` in `App.tsx`,
 which asks once about unsaved buffers no other group shows) plus Reveal and
 Copy Path, which finish in main. `src/main/recent.ts` keeps the last ten
 folders in `userData/recent-folders.json`; `open-folder` adds to it and
-rebuilds the menu, whose File > Open Recent submenu sends `open-path`.
+rebuilds the menu, whose File > Open Recent submenu sends `open-path`. The
+same list feeds the command bar's `~` picker (see "Renderer state").
 Open File (`open-file-dialog`) shows the native picker and records the
 choice with `allowPath`, so a file outside the root opens as a tab without
 switching folders. The sidebar's right edge is a sash; its width is
@@ -344,10 +345,13 @@ with a handful of `useState` hooks rather than a store.
 - The command bar (`components/CommandBar.tsx`) is the search bar in the
   title strip. Idle, it is a read-only input (`.title-search`) whose
   placeholder is the folder name; a click or focus opens it. Open, it
-  has three modes by prefix: files (fuzzysort over the index, recent files
-  when empty), `:` line number, `>` commands. The command list is the shared
-  app commands plus Monaco's `getSupportedActions()` captured at open time
-  (reading the editor ref during render is a lint error).
+  has four modes by prefix: files (fuzzysort over the index, recent files
+  when empty), `:` line number, `>` commands, `~` recent folders (Recent
+  Folders…, `⌃R`). The command list is the shared app commands plus Monaco's
+  `getSupportedActions()` captured at open time (reading the editor ref
+  during render is a lint error). The folder list comes from main's
+  `recent-folders` handler each time the bar opens: folders that still exist,
+  minus the current one, with paths shortened to `~` for display.
 - Boot does not wait for the editor runtime. Monaco itself is a static import
   and models can be created immediately, so the initial folder and its
   remembered tabs open while Shiki's highlighter is still loading; colors
