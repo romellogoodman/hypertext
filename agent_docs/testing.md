@@ -136,8 +136,8 @@ in `scripts/smoke.mjs`. Anything else that appears there is a real problem.
   its size in `.viewer-caption`; a PDF is `.pdf-frame`, whose contents
   Playwright cannot read, so check the screenshot; the Markdown preview is
   `.markdown-body`, toggled with the `toggle-preview` menu item or the
-  status bar's `.preview-toggle` button, and its fences carry `pre.shiki`
-  once highlighted.
+  status bar's `.preview-toggle` button, its fences carry `pre.shiki`
+  once highlighted, and its headings carry GitHub-style ids (`#the-end`).
 - Monaco specifics: the cursor line is
   `.line-numbers.active-line-number`; a selection exists when
   `.monaco-editor .selected-text` does; tokenization has happened when

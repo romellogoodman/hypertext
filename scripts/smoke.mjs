@@ -991,6 +991,22 @@ try {
       { timeout: 10_000 }
     )
     await shot('04k-markdown-preview')
+    // An anchor link scrolls the preview to the heading with that GitHub-style
+    // id: it lands at the top, or as close as the content below it allows.
+    await page.locator('.markdown-body a[href="#the-end"]').click()
+    await page.waitForFunction(
+      () => {
+        const view = document.querySelector('.markdown-view')
+        const heading = document.getElementById('the-end')
+        if (!view || !heading || view.scrollTop === 0) return false
+        const offset = heading.getBoundingClientRect().top - view.getBoundingClientRect().top
+        const atBottom = view.scrollTop + view.clientHeight >= view.scrollHeight - 1
+        return (offset >= 0 && offset < 48) || (atBottom && offset < view.clientHeight)
+      },
+      null,
+      { timeout: 5_000 }
+    )
+    await shot('04l-markdown-anchor')
     // Back through the status bar button, which reads Edit while previewing.
     const toggle = page.locator('.statusbar .preview-toggle')
     if ((await toggle.textContent()) !== 'Edit') throw new Error('toggle should read Edit')

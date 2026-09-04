@@ -1641,6 +1641,8 @@ kbd {
   margin: 1.4em 0 0.5em;
   font-weight: 600;
   line-height: 1.25;
+  /* Where an anchor link lands: a little air above the heading. */
+  scroll-margin-top: 24px;
 }
 
 .markdown-body h1 {

@@ -259,7 +259,9 @@ close, and hot exit leave it alone because it is never dirty.
   renders the buffer (so unsaved edits show) with `marked`, sanitizes it
   with DOMPurify, colors fenced code with the editor's Shiki highlighter
   once the grammar is loaded, routes relative images through the scheme,
-  opens relative links as tabs, and hands other links to the browser. The
+  opens relative links as tabs, and hands other links to the browser.
+  Headings get GitHub-style ids (added after sanitizing, so DOMPurify cannot
+  drop them), and a `#section` link scrolls the preview to its heading. The
   set of tabs in preview lives in `App.tsx` (`previewPaths`) and is not
   persisted.
 

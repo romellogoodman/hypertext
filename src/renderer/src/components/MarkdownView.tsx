@@ -33,12 +33,33 @@ function decodePath(url: string): string {
 /** Fence languages Shiki's bundle does not know; asked once, then left plain. */
 const unknownGrammars = new Set<string>()
 
+/**
+ * GitHub's heading slug: lowercase, drop punctuation, spaces to hyphens, and a
+ * numeric suffix for repeats, so `#section` links written for GitHub work here.
+ */
+function addHeadingIds(root: ParentNode): void {
+  const seen = new Map<string, number>()
+  for (const heading of root.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+    if (heading.id) continue
+    const base = (heading.textContent ?? '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^\p{L}\p{N}\p{M} _-]/gu, '')
+      .replace(/ /g, '-')
+    if (!base) continue
+    const count = seen.get(base) ?? 0
+    seen.set(base, count + 1)
+    heading.id = count === 0 ? base : `${base}-${count}`
+  }
+}
+
 // Rendered Markdown in the same tab as the editor (Toggle Markdown Preview).
 // It follows the buffer, not the disk, so unsaved edits show. Fenced code is
 // colored by the editor's Shiki highlighter once its grammar is loaded and
 // renders plain until then. Everything is sanitized before it lands in the
 // page; images relative to the file load through the `hypertext-file:`
-// scheme, and links to other files open as tabs.
+// scheme, links to other files open as tabs, and `#section` links scroll to
+// the heading with that GitHub-style id.
 export function MarkdownView({
   path,
   model,
@@ -109,15 +130,35 @@ export function MarkdownView({
       if (!src || hasScheme(src)) continue
       image.setAttribute('src', fileUrl(resolveRelative(dir, decodePath(src)), version))
     }
+    addHeadingIds(fragment)
     body.replaceChildren(fragment)
   }, [rendered.html, path, version])
+
+  function scrollToAnchor(fragment: string): void {
+    const body = bodyRef.current
+    if (!body) return
+    const id = decodePath(fragment)
+    if (!id) {
+      body.parentElement?.scrollTo({ top: 0 })
+      return
+    }
+    const target =
+      body.querySelector(`[id="${CSS.escape(id)}"]`) ??
+      body.querySelector(`[id="${CSS.escape(id.toLowerCase())}"]`) ??
+      body.querySelector(`a[name="${CSS.escape(id)}"]`)
+    target?.scrollIntoView({ block: 'start' })
+  }
 
   function onClick(event: React.MouseEvent<HTMLElement>): void {
     const anchor = event.target instanceof Element ? event.target.closest('a') : null
     if (!anchor) return
     event.preventDefault()
     const href = anchor.getAttribute('href') ?? ''
-    if (!href || href.startsWith('#')) return
+    if (!href) return
+    if (href.startsWith('#')) {
+      scrollToAnchor(href.slice(1))
+      return
+    }
     if (hasScheme(href)) {
       // Main's window-open handler sends this to the default browser.
       window.open(href)
