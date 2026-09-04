@@ -6,6 +6,8 @@ export interface Settings {
   fontSize: number
   fontFamily: string
   wordWrap: boolean
+  /** With word wrap on, wrap at this many characters, or at the editor's width when that is narrower. */
+  wrapColumn: number
   minimap: boolean
   tabSize: number
   insertSpaces: boolean
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fontSize: 13,
   fontFamily: '"SF Mono", Menlo, Monaco, "JetBrains Mono", "Fira Code", Consolas, monospace',
   wordWrap: false,
+  wrapColumn: 80,
   minimap: true,
   tabSize: 2,
   insertSpaces: true,
@@ -53,6 +56,7 @@ export function normalizeSettings(raw: unknown): Settings {
         ? source.fontFamily
         : DEFAULT_SETTINGS.fontFamily,
     wordWrap: bool(source.wordWrap, DEFAULT_SETTINGS.wordWrap),
+    wrapColumn: num(source.wrapColumn, DEFAULT_SETTINGS.wrapColumn, 20, 500),
     minimap: bool(source.minimap, DEFAULT_SETTINGS.minimap),
     tabSize: num(source.tabSize, DEFAULT_SETTINGS.tabSize, 1, 8),
     insertSpaces: bool(source.insertSpaces, DEFAULT_SETTINGS.insertSpaces),

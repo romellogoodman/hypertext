@@ -29,7 +29,8 @@ export function EditorPane({ model, settings, hidden = false, onReady }: Props):
       automaticLayout: true,
       fontFamily: settings.fontFamily,
       fontSize: settings.fontSize,
-      wordWrap: settings.wordWrap ? 'on' : 'off',
+      wordWrap: settings.wordWrap ? 'bounded' : 'off',
+      wordWrapColumn: settings.wrapColumn,
       lineHeight: 20,
       fontLigatures: true,
       tabSize: 2,
@@ -58,9 +59,10 @@ export function EditorPane({ model, settings, hidden = false, onReady }: Props):
     editorRef.current?.updateOptions({
       fontFamily: settings.fontFamily,
       fontSize: settings.fontSize,
-      wordWrap: settings.wordWrap ? 'on' : 'off'
+      wordWrap: settings.wordWrap ? 'bounded' : 'off',
+      wordWrapColumn: settings.wrapColumn
     })
-  }, [settings.fontFamily, settings.fontSize, settings.wordWrap])
+  }, [settings.fontFamily, settings.fontSize, settings.wordWrap, settings.wrapColumn])
 
   useEffect(() => {
     const editor = editorRef.current

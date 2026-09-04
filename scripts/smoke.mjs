@@ -493,6 +493,50 @@ try {
         () => getComputedStyle(document.querySelector('.monaco-editor .view-lines')).fontSize
       )
       if (fontSize !== '16px') throw new Error(`editor font size is ${fontSize}`)
+
+      // Word wrap at a narrow column: README.md has lines past 40 characters,
+      // and Monaco renders a wrapped continuation as a margin row with no
+      // line-number cell.
+      await app.evaluate(({ Menu }) =>
+        Menu.getApplicationMenu().getMenuItemById('open-settings').click()
+      )
+      await page.waitForSelector('.settings-view', { timeout: 5_000 })
+      await page.locator('input[name="wordWrap"]').check()
+      await page.locator('input[name="wrapColumn"]').fill('40')
+      for (let i = 0; i < 20 && readSettings().wrapColumn !== 40; i++) {
+        await page.waitForTimeout(250)
+      }
+      if (readSettings().wrapColumn !== 40)
+        throw new Error(`settings.json wrapColumn is ${readSettings().wrapColumn}`)
+      await app.evaluate(({ Menu }) =>
+        Menu.getApplicationMenu().getMenuItemById('close-tab').click()
+      )
+      await expandNode('docs')
+      await clickNode('README.md')
+      await page.waitForFunction(
+        () =>
+          [...document.querySelectorAll('.editor-group.active .margin-view-overlays > div')].some(
+            (row) => !row.querySelector('.line-numbers')
+          ),
+        null,
+        { timeout: 5_000 }
+      )
+      await shot('03e-wrap-column')
+      await app.evaluate(({ Menu }) =>
+        Menu.getApplicationMenu().getMenuItemById('open-settings').click()
+      )
+      await page.waitForSelector('.settings-view', { timeout: 5_000 })
+      await page.locator('input[name="wordWrap"]').uncheck()
+      await page.locator('input[name="wrapColumn"]').fill('80')
+      for (let i = 0; i < 20 && readSettings().wordWrap !== false; i++) {
+        await page.waitForTimeout(250)
+      }
+      await app.evaluate(({ Menu }) =>
+        Menu.getApplicationMenu().getMenuItemById('close-tab').click()
+      )
+      await page.waitForFunction(() => !document.querySelector('.settings-view'), null, {
+        timeout: 5_000
+      })
     }
   )
 

@@ -67,7 +67,10 @@ accelerator, and menu. `src/main/menu.ts` builds the File, View, Go, and Help
 menus from that list, so the shortcuts are OS accelerators. `App.tsx`'s
 `runCommand` is the single switch that acts on a command id, whether it came
 from a menu or the `>` palette. The only shortcut outside the list is
-Cmd/Ctrl+1..9 for tabs, a window keydown listener in `App.tsx`. Menu clicks send a
+Cmd/Ctrl+1..9 for tabs, a window keydown listener in `App.tsx`. Monaco sees
+every key before the menu does, so an accelerator it binds never reaches a
+command while the editor has focus; that is why Focus Group is Ctrl+Cmd+Arrow
+and not Cmd+Alt+Arrow (Add Cursor Above/Below). Menu clicks send a
 `menu-action` message to the renderer, which `App.tsx` subscribes to through
 `window.api.onMenuAction`. Menu item ids are the command ids, which is how
 `scripts/smoke.mjs` clicks them.
@@ -134,7 +137,7 @@ a reader never sees half a document. The shape and defaults are in
 a hand-edited file cannot break the editor. The renderer keeps a copy in
 `settings` state plus `settingsRef` for callbacks, updates it optimistically
 in `changeSettings`, and applies it in three places: `EditorPane.tsx`
-(font, wrap, minimap via `updateOptions`), `buffers.open` (per-model tab
+(font, wrap and its column, minimap via `updateOptions`), `buffers.open` (per-model tab
 size and `insertSpaces`, then `detectIndentation` when enabled), and
 `savePath` (trim trailing whitespace and final newline as undoable edits
 before the write). Autosave is an effect in `App.tsx` that subscribes to the

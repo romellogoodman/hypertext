@@ -117,11 +117,14 @@ export const COMMANDS: readonly Command[] = [
     menu: 'view',
     group: 1
   },
-  { id: 'next-tab', label: 'Next Tab', accelerator: 'CmdOrCtrl+Shift+]', menu: 'view', group: 2 },
+  // Tabs switch with Cmd+Alt+Left/Right like Safari, Chrome, and VS Code on
+  // macOS. Focus Group takes Ctrl+Cmd+Arrow because Monaco binds Cmd+Alt+Up
+  // and Down to Add Cursor Above/Below and swallows them before the menu.
+  { id: 'next-tab', label: 'Next Tab', accelerator: 'CmdOrCtrl+Alt+Right', menu: 'view', group: 2 },
   {
     id: 'previous-tab',
     label: 'Previous Tab',
-    accelerator: 'CmdOrCtrl+Shift+[',
+    accelerator: 'CmdOrCtrl+Alt+Left',
     menu: 'view',
     group: 2
   },
@@ -136,28 +139,28 @@ export const COMMANDS: readonly Command[] = [
   {
     id: 'focus-group-left',
     label: 'Focus Group Left',
-    accelerator: 'CmdOrCtrl+Alt+Left',
+    accelerator: 'Ctrl+Cmd+Left',
     menu: 'view',
     group: 4
   },
   {
     id: 'focus-group-right',
     label: 'Focus Group Right',
-    accelerator: 'CmdOrCtrl+Alt+Right',
+    accelerator: 'Ctrl+Cmd+Right',
     menu: 'view',
     group: 4
   },
   {
     id: 'focus-group-up',
     label: 'Focus Group Up',
-    accelerator: 'CmdOrCtrl+Alt+Up',
+    accelerator: 'Ctrl+Cmd+Up',
     menu: 'view',
     group: 4
   },
   {
     id: 'focus-group-down',
     label: 'Focus Group Down',
-    accelerator: 'CmdOrCtrl+Alt+Down',
+    accelerator: 'Ctrl+Cmd+Down',
     menu: 'view',
     group: 4
   },

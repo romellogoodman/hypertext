@@ -48,14 +48,26 @@ export function SettingsView({ settings, onChange, onOpenFile }: Props): React.J
               onChange={(event) => onChange({ fontFamily: event.target.value })}
             />
           </Row>
-          <Row
-            label="Word wrap"
-            hint="Wrap long lines at the editor's width instead of scrolling sideways."
-          >
+          <Row label="Word wrap" hint="Wrap long lines instead of scrolling sideways.">
             <Toggle
               checked={settings.wordWrap}
               name="wordWrap"
               onChange={(wordWrap) => onChange({ wordWrap })}
+            />
+          </Row>
+          <Row
+            label="Wrap column"
+            hint="With word wrap on, wrap at this many characters, or at the editor's width when that is narrower."
+          >
+            <input
+              type="number"
+              min={20}
+              max={500}
+              value={settings.wrapColumn}
+              name="wrapColumn"
+              onChange={(event) =>
+                onChange({ wrapColumn: Number(event.target.value) || DEFAULT_SETTINGS.wrapColumn })
+              }
             />
           </Row>
           <Row label="Minimap" hint="The zoomed-out overview at the right edge of the editor.">

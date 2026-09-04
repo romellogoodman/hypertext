@@ -44,8 +44,8 @@ java`), the folders above the open file open on their own, and you can
   status bar recolor themselves from the theme's workbench colors.
 - Unsaved files show a dot in the tree and the status bar. Closing with
   unsaved changes asks first.
-- **Settings** (`⌘,`) open as a tab: font size and family, word wrap,
-  minimap, tab size and spaces vs tabs (with detection from the file), trim
+- **Settings** (`⌘,`) open as a tab: font size and family, word wrap and
+  the column it wraps at, minimap, tab size and spaces vs tabs (with detection from the file), trim
   trailing whitespace and add a final newline on save, autosave after a
   delay, and save when focus leaves the editor. They live in one `settings.json` you can also edit by hand.
 - **Hot exit**: quit with unsaved changes and they are back on the next
@@ -77,9 +77,9 @@ java`), the folders above the open file open on their own, and you can
 | Find the open file in tree  | `⌥⌘E`, or View > Reveal Active File in Sidebar                                                                    |
 | Move around the tree        | Tab into the sidebar, then arrow keys, Home, End, Enter                                                           |
 | Reveal, copy path           | `⌥⌘R`, `⌥⌘C` on the active file                                                                                   |
-| Switch tabs                 | Click a tab, `⌘1` to `⌘9`, or `⇧⌘]` and `⇧⌘[`                                                                     |
+| Switch tabs                 | Click a tab, `⌘1` to `⌘9`, or `⌥⌘→` and `⌥⌘←`                                                                     |
 | Split panes                 | Drag a tab to an edge, or `⌘\` right and `⌥⌘\` down                                                               |
-| Move between panes          | `⌥⌘←` `⌥⌘→` `⌥⌘↑` `⌥⌘↓`                                                                                           |
+| Move between panes          | `⌃⌘←` `⌃⌘→` `⌃⌘↑` `⌃⌘↓`                                                                                           |
 | Close a tab                 | `⌘W`, the ×, or middle-click. `⇧⌘T` reopens it. Right-click a tab for Close Others, Close to the Right, Close All |
 | Toggle or resize sidebar    | `⌘B`; drag its right edge                                                                                         |
 | Switch theme                | The picker at the bottom right                                                                                    |
