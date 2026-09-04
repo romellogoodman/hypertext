@@ -70,7 +70,7 @@ events that arrive before the re-render are still attributed correctly.
 `lib/workspaceContext.ts` converts tree paths to match.
 
 Every command is declared once in `src/shared/commands.ts` with its label,
-accelerator, and menu. `src/main/menu.ts` builds the File, View, Go, and Help
+accelerator, and menu. `src/main/menu.ts` builds the File, Edit, View, Git, Go, and Help
 menus from that list, so the shortcuts are OS accelerators. `App.tsx`'s
 `runCommand` is the single switch that acts on a command id, whether it came
 from a menu or the `>` palette. The only shortcut outside the list is
@@ -148,11 +148,13 @@ a reader never sees half a document. The shape and defaults are in
 `src/shared/settings.ts`; `normalizeSettings` clamps whatever is on disk, so
 a hand-edited file cannot break the editor. The renderer keeps a copy in
 `settings` state plus `settingsRef` for callbacks, updates it optimistically
-in `changeSettings`, and applies it in three places: `EditorPane.tsx`
+in `changeSettings`, and applies it in four places: `EditorPane.tsx`
 (font, wrap and its column, minimap via `updateOptions`), `buffers.open` (per-model tab
 size and `insertSpaces`, then `detectIndentation` when enabled), and
 `savePath` (Prettier on `⌘S` when `formatOnSave` is set, then trim trailing
-whitespace and final newline, all as undoable edits before the write). Autosave is an effect in `App.tsx` that subscribes to the
+whitespace and final newline, all as undoable edits before the write), and
+the diff and commit views (`diffStyle`, split or unified, which the diff
+tab's header toggles; font, size, and tab size follow the editor's). Autosave is an effect in `App.tsx` that subscribes to the
 buffer store and saves each dirty, conflict-free file buffer after
 `autosaveDelay` ms of quiet; untitled buffers are never autosaved.
 `autosaveOnFocusChange` saves every dirty file buffer on window blur, on
@@ -464,9 +466,12 @@ with a handful of `useState` hooks rather than a store.
 - The command bar (`components/CommandBar.tsx`) is the search bar in the
   title strip. Idle, it is a read-only input (`.title-search`) whose
   placeholder is the folder name; a click or focus opens it. Open, it
-  has four modes by prefix: files (fuzzysort over the index, recent files
+  has five modes by prefix: files (fuzzysort over the index, recent files
   when empty), `:` line number, `>` commands, `~` recent folders (Recent
-  Folders…, `⌃R`). The command list is the shared app commands plus Monaco's
+  Folders…, `⌃R`), and `@` branches (Switch Branch…, `⇧⌘B`: loaded from
+  main's `git-branches` handler each time the bar opens, current first,
+  newest first after that, remote-only names included; a typed name no
+  branch has becomes a "Create branch" row). The command list is the shared app commands plus Monaco's
   `getSupportedActions()` captured at open time (reading the editor ref
   during render is a lint error). The folder list comes from main's
   `recent-folders` handler each time the bar opens: folders that still exist,

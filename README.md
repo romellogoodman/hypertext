@@ -3,7 +3,9 @@
 A deliberately small text editor for the desktop, built from the pieces that
 make VS Code's core: Monaco for editing, Shiki for highlighting and themes,
 Electron for the window. Folder tree, tabs, split panes, a command bar,
-search across files, and git status. No extensions.
+search across files, and git: status in the tree, plus a Changes view that
+commits, pushes, pulls, switches branches, and shows history with read-only
+diffs. No extensions.
 
 ## What you get
 
@@ -19,7 +21,8 @@ java`), the folders above the open file open on their own, and you can
   another pane's tab strip to move it. `⌘\` and `⌥⌘\` split right and down.
   Drag the divider to resize. The layout is remembered per folder.
 - **Command bar** in the title strip: `⌘P` fuzzy-finds files, `:42` jumps to
-  a line, `>` lists every app command plus Monaco's editor actions.
+  a line, `>` lists every app command plus Monaco's editor actions, `~`
+  switches to a recent folder, `@` switches or creates a branch.
 - **Search across files** in the sidebar (`⇧⌘F`): match case, whole word,
   regex, include and exclude globs, results grouped by file, and Replace All
   that edits open tabs undoably and rewrites the rest on disk.
@@ -29,10 +32,27 @@ java`), the folders above the open file open on their own, and you can
   opens its containing folder first.
 - **Files that change on disk** reload if you have no edits. If you do, the
   tab gets a warning and saving asks whether to overwrite or reload.
-- **Git status** without a git panel: modified, added, and untracked files are
-  tinted in the tree with a trailing letter, folders with changes inside get a
-  dot, ignored files are dimmed, and the
-  branch with ahead/behind counts sits in the status bar.
+- **Git status** in the tree: modified, added, and untracked files are
+  tinted with a trailing letter, folders with changes inside get a dot,
+  ignored files are dimmed, and the branch with ahead/behind counts sits in
+  the status bar.
+- **Changes view** (the sidebar's third icon, `⌃⇧G`) does what GitHub
+  Desktop did. Every change since the last commit is a row with a checkbox;
+  click one for a read-only diff (split or unified) that follows your
+  unsaved edits, `⌥⌘D` flips between a file and its diff, and Enter in a
+  diff opens the file. Write a summary, `⌘↩` commits the checked files, and
+  an Undo bar takes the commit back with its message. One button under the
+  branch publishes, pushes, pulls, or fetches, whichever the branch needs,
+  and says when it last fetched. Right-click a row to discard its changes
+  (untracked files go to the Trash) or add it to `.gitignore`.
+- **History** in the same view: the branch's commits with an arrow on the
+  ones not pushed yet. Click one for a page with the message, author, files
+  with line counts, and every diff, with unchanged context a click away.
+  Right-click for Undo, Reset to This Commit, Copy SHA, or View on GitHub.
+- **Branches** from the command bar (`⇧⌘B`): switch to a local or remote
+  branch, or type a new name to create one. The Git menu also has Open on
+  GitHub and Create Pull Request for the current branch. Pushing uses
+  whatever credentials git already has; nothing is stored by the app.
 - **Monaco editor**: find and replace, multi-cursor, bracket colorization,
   folding, everything VS Code's editor does out of the box.
 - **Real syntax highlighting** from TextMate grammars via Shiki, for
@@ -76,6 +96,12 @@ java`), the folders above the open file open on their own, and you can
 | Go to line                  | `⌘P`, then `:` and the number                                                                                     |
 | Run a command               | `⇧⌘P`, or `⌘P` and `>`                                                                                            |
 | Search in files             | `⇧⌘F`. `⇧⌘E` returns to the tree                                                                                  |
+| See what changed            | `⌃⇧G`, or Git > Changes. Click a row for its diff, `⌥⌘D` for the active file's                                    |
+| Commit                      | Type a summary in the Changes view, then `⌘↩`. Undo is the button under the box                                   |
+| Push, pull, fetch           | The button under the branch name, or `⌥⌘P`, `⌥⌘L`, Git > Fetch                                                    |
+| Switch or create a branch   | `⇧⌘B` (or `⌘P` and `@`), then pick one or type a new name                                                         |
+| History                     | Git > History, then click a commit                                                                                |
+| Open on GitHub              | `⌥⌘G`; Git > Create Pull Request… for the current branch                                                          |
 | New file, rename, delete    | Right-click in the tree                                                                                           |
 | Move a file or folder       | Drag it onto a folder in the tree                                                                                 |
 | Find the open file in tree  | `⌥⌘E`, or View > Reveal Active File in Sidebar                                                                    |
@@ -135,16 +161,22 @@ npm run perf boot      # timings and memory for three warm launches
 
 The smoke test opens a temp copy of `scripts/fixture` (made into a git repo)
 and drives the real window through every feature, from the tree and tabs to
-hot exit and the command line. Screenshots land in `out/smoke/`. Build first.
+a commit, its undo, a commit page, hot exit, and the command line. It takes
+over the screen for about a minute because the window is real. Screenshots
+land in `out/smoke/`. Build first.
 
 Notes for coding agents live in `CLAUDE.md` and `agent_docs/`.
 
 ## How it is put together
 
 - `src/main/` (Node): window, menus, filesystem access restricted to the
-  open folder, the folder watcher, file index, git status, and search.
+  open folder, the folder watcher, file index, search, and every git
+  command (`git.ts`: status, diffs, commit, undo, discard, push, pull,
+  fetch, branches).
 - `src/preload/`: the `window.api` bridge, typed in `src/shared/types.ts`.
 - `src/renderer/src/`: the React app. `lib/monaco.ts` wires Shiki's grammars
   and themes into Monaco; `lib/chrome.ts` turns theme colors into CSS
   variables for the rest of the window; `lib/layout.ts` is the split tree
-  behind panes; `lib/buffers.ts` holds one Monaco model per open file.
+  behind panes; `lib/buffers.ts` holds one Monaco model per open file;
+  `components/ChangesView.tsx`, `DiffView.tsx`, and `CommitView.tsx` are
+  the git views, the last two drawn by `@pierre/diffs`.

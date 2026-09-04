@@ -3,10 +3,12 @@
 //   node scripts/smoke.mjs [folder-to-open] [screenshot-dir]
 //
 // Launches Electron with Playwright, opens a folder, opens files, edits and
-// saves one, switches theme, and writes screenshots. Exits non-zero if any
-// step fails or the renderer throws. With no folder argument it copies
-// scripts/fixture to a temp directory and uses that. A folder you pass in is
-// modified: a file named smoke-edit.txt is created inside it.
+// saves one, commits and undoes in the Changes view, switches theme, and
+// writes screenshots. Exits non-zero if any step fails or the renderer
+// throws. With no folder argument it copies scripts/fixture to a temp
+// directory, makes it a git repo, and uses that. A folder you pass in is
+// modified: a file named smoke-edit.txt is created inside it, and if it is
+// a repository a commit is made and undone.
 import { _electron as electron } from 'playwright-core'
 import { createRequire } from 'node:module'
 import { execFile, execFileSync } from 'node:child_process'
@@ -828,11 +830,9 @@ try {
     await page.waitForSelector('.undo-bar', { timeout: 15_000 })
     const subject = gitOut('log', '-1', '--format=%s')
     if (subject !== 'Smoke commit') throw new Error(`last commit is ${subject}`)
-    await page.waitForFunction(
-      () => document.querySelectorAll('.change-row').length === 0,
-      null,
-      { timeout: 10_000 }
-    )
+    await page.waitForFunction(() => document.querySelectorAll('.change-row').length === 0, null, {
+      timeout: 10_000
+    })
     await shot('04d-committed')
     await page.click('.undo-bar button')
     await page.waitForFunction(
@@ -841,7 +841,8 @@ try {
       { timeout: 10_000 }
     )
     await changeRow('smoke-edit.txt').waitFor({ timeout: 10_000 })
-    if (gitOut('log', '-1', '--format=%s') === 'Smoke commit') throw new Error('undo left the commit')
+    if (gitOut('log', '-1', '--format=%s') === 'Smoke commit')
+      throw new Error('undo left the commit')
     await page.fill('.commit-summary-input', '')
   })
 
@@ -852,11 +853,9 @@ try {
     await row.waitFor({ timeout: 10_000 })
     await row.click()
     await page.waitForSelector('.commit-view .commit-title', { timeout: 10_000 })
-    await page.waitForFunction(
-      () => document.querySelectorAll('.commit-file').length > 0,
-      null,
-      { timeout: 10_000 }
-    )
+    await page.waitForFunction(() => document.querySelectorAll('.commit-file').length > 0, null, {
+      timeout: 10_000
+    })
     const title = await page.locator('.commit-title').textContent()
     if (title !== 'fixture') throw new Error(`commit title is ${title}`)
     await shot('04e-commit')

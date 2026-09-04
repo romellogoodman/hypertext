@@ -1920,6 +1920,13 @@ kbd {
   text-align: center;
 }
 
+/* With nothing to list, the message takes the list's place so the commit
+   box stays anchored at the bottom, where it is when the list is long. */
+.changes-view > .changes-empty {
+  flex: 1;
+  min-height: 0;
+}
+
 .changes-empty p {
   margin: 0 0 4px;
 }

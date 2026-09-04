@@ -146,6 +146,11 @@ because of `sips` and `iconutil`. In development the Dock icon is set from
   specificity, so a view's `display: flex` rule written after the hidden
   rule shows the view underneath whichever one is selected. Each view with
   its own display rule needs a `.sidebar-body.<view>[hidden]` rule too.
+- electron-builder packs everything under `out/` except `out/smoke` and
+  top-level `.png`, `.mjs`, and `.log` files there (`electron-builder.yml`).
+  A throwaway probe that writes screenshots to another `out/` subdirectory
+  ships them inside the asar; delete the directory before `install:mac`, or
+  add it to that exclusion list.
 - Git from a Dock-launched app sees the minimal PATH, so a credential
   helper installed by Homebrew (`gh`) is not found and pushes fail with an
   authentication error in the app but not in a terminal. `gitEnv()` in
