@@ -46,6 +46,23 @@ uploaded as a workflow artifact, so a red run still leaves pictures to look
 at. macOS runners were avoided on purpose: on a private repo they bill at ten
 times the Linux rate.
 
+## The toolchain
+
+Vite 8 bundles with Rolldown (Rust), which is what makes the renderer build
+take about 3 seconds instead of the 17 that Rollup needed for Monaco, its
+five language workers, and Shiki's grammar chunks. electron-vite 6 is the
+version that supports Vite 8 and is pinned to a beta until it ships; bump it
+when a release appears. Two things to know before touching these versions:
+
+- `@vitejs/plugin-react` stays on 5.x. Version 6 drops the `babel` option
+  and silently ignores it, so the React Compiler stops running (the output
+  loses its compiler-runtime call and the app re-renders more). Its
+  replacement is a Rust port of the compiler behind `compiler: true`, a
+  different implementation from the one the lint rules match; adopt it
+  deliberately, not as a side effect of an upgrade.
+- `esbuild` is an explicit devDependency because Vite 8 no longer bundles
+  it, and both the React plugin's transform and `minify: 'esbuild'` need it.
+
 ## What ships
 
 electron-builder packs `out/`, `resources/`, and production `dependencies`.
