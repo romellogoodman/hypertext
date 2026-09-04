@@ -2,6 +2,10 @@ import { BrowserWindow, Menu, clipboard, shell, type MenuItemConstructorOptions 
 import { spawn } from 'child_process'
 import path from 'path'
 import type {
+  ChangeAction,
+  ChangeTarget,
+  CommitAction,
+  CommitTarget,
   ContextAction,
   ContextTarget,
   IndentAction,
@@ -115,6 +119,65 @@ export function showTabMenu(win: BrowserWindow, target: TabTarget): void {
       }
     )
   }
+  Menu.buildFromTemplate(template).popup({ window: win })
+}
+
+/**
+ * Right-click on a row of the Changes list. Discard, open, and ignore go back
+ * to the renderer (they touch tabs, or git through its own handler); the
+ * clipboard and Finder items finish here.
+ */
+export function showChangeMenu(win: BrowserWindow, root: string, target: ChangeTarget): void {
+  const send = (action: ChangeAction['action'], actionPath: string): void =>
+    win.webContents.send('change-action', { action, path: actionPath } satisfies ChangeAction)
+  const absolute = path.join(root, target.path)
+  const extension = path.extname(target.path)
+  const gone = target.status === 'deleted'
+  const template: MenuItemConstructorOptions[] = [
+    { label: 'Show Changes', click: () => send('open-diff', target.path) },
+    { label: 'Open File', enabled: !gone, click: () => send('open-file', target.path) },
+    { type: 'separator' },
+    {
+      label: target.status === 'untracked' ? 'Move to Trash…' : 'Discard Changes…',
+      click: () => send('discard', target.path)
+    },
+    { type: 'separator' },
+    {
+      label: process.platform === 'darwin' ? 'Reveal in Finder' : 'Reveal in File Manager',
+      enabled: !gone,
+      click: () => shell.showItemInFolder(absolute)
+    },
+    { label: 'Copy Path', click: () => clipboard.writeText(absolute) },
+    { label: 'Copy Relative Path', click: () => clipboard.writeText(target.path) }
+  ]
+  if (target.status === 'untracked') {
+    template.push(
+      { type: 'separator' },
+      { label: 'Ignore File', click: () => send('ignore', `/${target.path}`) },
+      ...(extension
+        ? [
+            {
+              label: `Ignore All ${extension} Files`,
+              click: (): void => send('ignore', `*${extension}`)
+            }
+          ]
+        : [])
+    )
+  }
+  Menu.buildFromTemplate(template).popup({ window: win })
+}
+
+/** Right-click on a commit in History. */
+export function showCommitMenu(win: BrowserWindow, target: CommitTarget): void {
+  const send = (action: CommitAction['action']): void =>
+    win.webContents.send('commit-action', { action, sha: target.sha } satisfies CommitAction)
+  const template: MenuItemConstructorOptions[] = [
+    { label: 'Undo Commit…', enabled: target.isHead, click: () => send('undo') },
+    { label: 'Reset to This Commit…', enabled: !target.isHead, click: () => send('reset') },
+    { type: 'separator' },
+    { label: 'Copy SHA', click: () => clipboard.writeText(target.sha) },
+    { label: 'View on GitHub', enabled: target.hasRemoteUrl, click: () => send('view-online') }
+  ]
   Menu.buildFromTemplate(template).popup({ window: win })
 }
 

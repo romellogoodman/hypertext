@@ -81,7 +81,9 @@ Things we deliberately did differently:
 
 ## Sibling packages worth knowing about
 
-The monorepo also holds `packages/diffs` (a diff renderer, the product on
-https://diffs.software) and `packages/theming` (VS Code theme keys to CSS
-variables, with a luminance helper). If a diff view ever comes up, start
-there.
+The monorepo also holds `packages/diffs` (`@pierre/diffs`, the diff
+renderer behind the Changes view's diff tabs and commit pages; unlike trees
+it is a real dependency, see `editor_and_themes.md`) and `packages/theming`
+(VS Code theme keys to CSS variables, with a luminance helper). What the
+git integration took from GitHub Desktop is in
+`borrowed-github-desktop.md`.

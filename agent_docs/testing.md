@@ -62,7 +62,7 @@ const page = await app.firstWindow()
 - **Indentation menu choices** (native too) are injected as `indent-action`
   with one of `spaces-2`, `spaces-4`, `spaces-8`, `tabs`,
   `convert-to-spaces`, `convert-to-tabs`, `detect`. The status bar button is
-  `.statusbar-item`.
+  `.statusbar-item.indent`; the branch is a `.statusbar-item` too.
 - **Formatting**: click the `format-document` menu item, or press
   `Shift+Alt+F` with the editor focused (Monaco's own binding). The fixture
   has no `.prettierrc`, so Prettier's defaults apply and formatted
@@ -102,7 +102,23 @@ const page = await app.firstWindow()
 - **Files changing outside the app**: just write them with `fs` from the
   test; the watcher is real.
 - **Git**: `copyFixture()` turns the temp folder into a repo with one commit
-  so the branch and untracked tints have something to show.
+  and a local `user.name`/`user.email`, so the branch and untracked tints
+  have something to show and the app's own commits work on CI. Open the
+  Changes view with the `show-changes` menu item and wait for
+  `.changes-view`; rows are `.change-row` with `.change-name`, a checkbox,
+  and `.git-letter`, and `.change-open` inside a row opens its diff tab.
+  `.commit-summary-input`, `.commit-description`, and `.commit-button` are
+  the commit box; `.undo-bar button` undoes. History is the second
+  `.changes-tabs button`; commits are `.commit-row` and open a commit page
+  (`.commit-view`, `.commit-title`, `.commit-file`). The sync button is
+  `.sync-button` with its label in `.sync-label`. Context-menu choices are
+  injected like the tree's:
+  `webContents.send('change-action', { action: 'discard', path: 'src/a.ts' })`
+  and `webContents.send('commit-action', { action: 'undo', sha })`. Check
+  the repository itself with `git` from the test, as the smoke does after
+  committing. A local bare repository added as `origin`
+  exercises publish, fetch, pull, and push without a network; the sync
+  label says which one the button will do.
 
 ## Relaunching
 
@@ -145,6 +161,13 @@ in `scripts/smoke.mjs`. Anything else that appears there is a real problem.
   `.markdown-body`, toggled with the `toggle-preview` menu item or the
   status bar's `.preview-toggle` button, its fences carry `pre.shiki`
   once highlighted, and its headings carry GitHub-style ids (`#the-end`).
+- Diffs render into shadow DOM. A diff tab has drawn when
+  `document.querySelector('.diff-file').shadowRoot.querySelectorAll('[data-line]')`
+  is not empty; a commit page's diffs live under `.commit-view` the same
+  way. Playwright's text locators do not see inside a shadow root, so read
+  `shadowRoot.textContent` from `page.waitForFunction`. The status bar's
+  `.language` reads `Diff` or `Commit` for those tabs, and a diff tab's name
+  is `<file> (changes)`.
 - Monaco specifics: the cursor line is
   `.line-numbers.active-line-number`; a selection exists when
   `.monaco-editor .selected-text` does; tokenization has happened when

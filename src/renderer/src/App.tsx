@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as monaco from 'monaco-editor'
-import type { Backup, DirEntry, RecentFolder } from '@shared/types'
+import type { Backup, DirEntry, GitBranch, GitChange, GitCommit, RecentFolder } from '@shared/types'
 import { COMMANDS, type CommandId } from '@shared/commands'
 import { buildSearchRegex, replacementFor, type SearchMatch } from '@shared/search'
 import {
@@ -19,6 +19,10 @@ import {
   SETTINGS_PATH,
   UNTITLED_SCHEME,
   basename,
+  commitPath,
+  commitTarget,
+  diffPath,
+  diffTarget,
   dirname,
   displayName,
   isInside,
@@ -28,7 +32,15 @@ import {
 import { DEFAULT_SETTINGS, type Settings } from '@shared/settings'
 import { SettingsView } from './components/SettingsView'
 import { hasPrimaryModifier } from './lib/keys'
-import { GitDecorations } from './lib/git'
+import { GitDecorations, syncActionFor } from './lib/git'
+import {
+  ChangesView,
+  type ChangesTab,
+  type CommitDraft,
+  type LastCommit
+} from './components/ChangesView'
+import { DiffView } from './components/DiffView'
+import { CommitView } from './components/CommitView'
 import { workspaceStore } from './lib/workspaceStore'
 import { WorkspaceContext, toRelative, type TreeEdit } from './lib/workspaceContext'
 import {
@@ -69,8 +81,12 @@ function errorMessage(error: unknown): string {
 }
 
 /** Errors from main arrive wrapped ("Error invoking remote method 'x': Error: EEXIST: ..."). */
+function ipcErrorMessage(error: unknown): string {
+  return errorMessage(error).replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
+}
+
 function fsErrorMessage(error: unknown): string {
-  const raw = errorMessage(error).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+  const raw = ipcErrorMessage(error)
   if (/EEXIST|already exists/.test(raw)) return 'Something with that name already exists'
   if (/ENOENT/.test(raw)) return 'That file or folder no longer exists'
   if (/EACCES|EPERM/.test(raw)) return 'Permission denied'
@@ -121,6 +137,17 @@ export default function App(): React.JSX.Element {
   const [revealFocus, setRevealFocus] = useState<{ tick: number; path: string } | null>(null)
   // Markdown tabs currently showing the rendered preview instead of the editor.
   const [previewPaths, setPreviewPaths] = useState<ReadonlySet<string>>(() => new Set())
+  // The Changes view: which tab it shows, which rows are unchecked, the
+  // commit message being written, the git command running, and the last
+  // commit made here (for the Undo bar).
+  const [changesTab, setChangesTab] = useState<ChangesTab>('changes')
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(() => new Set())
+  const [draft, setDraft] = useState<CommitDraft>({ summary: '', description: '' })
+  const [gitBusy, setGitBusy] = useState<string | null>(null)
+  const [lastCommit, setLastCommit] = useState<LastCommit | null>(null)
+  const [commitFocusTick, setCommitFocusTick] = useState(0)
+  // Branches for the command bar's `@` picker; null while they load.
+  const [branches, setBranches] = useState<GitBranch[] | null>(null)
 
   // The root the workspace events should match. A ref because events can
   // arrive before React has re-rendered with the new root.
@@ -143,6 +170,7 @@ export default function App(): React.JSX.Element {
     () => new Set(conflictKey ? conflictKey.split('\n') : []),
     [conflictKey]
   )
+  const git = useSyncExternalStore(workspaceStore.subscribe, () => workspaceStore.git)
 
   const groupIds = useMemo(() => groupOrder(layout.root), [layout.root])
   // Plain property reads so the React compiler can see these are derived state.
@@ -288,6 +316,10 @@ export default function App(): React.JSX.Element {
         setClosedTabs([])
         setFiles([])
         workspaceStore.reset()
+        setExcluded(new Set())
+        setDraft({ summary: '', description: '' })
+        setLastCommit(null)
+        setBranches(null)
         setNotice(null)
         setRoot(result.root)
         setEntries(result.entries)
@@ -336,6 +368,14 @@ export default function App(): React.JSX.Element {
           setFiles(event.files)
         } else if (event.type === 'git') {
           workspaceStore.setGit(new GitDecorations(event.state))
+          // Unchecked rows stay unchecked across refreshes; rows that are
+          // gone are forgotten.
+          setExcluded((current) => {
+            if (current.size === 0) return current
+            const present = new Set(event.state.changes.map((change) => change.path))
+            const next = new Set([...current].filter((path) => present.has(path)))
+            return next.size === current.size ? current : next
+          })
         } else if (event.type === 'changed') {
           workspaceStore.bumpDirs(event.dirs)
           if (event.dirs.includes(event.root)) {
@@ -607,9 +647,13 @@ export default function App(): React.JSX.Element {
       setLayout(closeInGroup(layout, gid, path))
       if (lastHolder) {
         buffers.close(path)
-        setClosedTabs((stack) =>
-          [...stack.filter((candidate) => candidate !== path), path].slice(-20)
-        )
+        // Diff and commit tabs are cheap to reopen from the Changes view, so
+        // they stay out of Reopen Closed Tab.
+        if (diffTarget(path) === null && !commitTarget(path)) {
+          setClosedTabs((stack) =>
+            [...stack.filter((candidate) => candidate !== path), path].slice(-20)
+          )
+        }
         setPreviewPaths((current) => {
           if (!current.has(path)) return current
           const next = new Set(current)
@@ -1119,6 +1163,19 @@ export default function App(): React.JSX.Element {
         .then((folders) =>
           setRecentFolders(folders.filter((folder) => folder.path !== rootRef.current))
         )
+      // Branches load fresh each time the picker opens; the current one first.
+      setBranches(null)
+      if (workspaceStore.git.repo) {
+        window.api.gitBranches().then(
+          (list) => setBranches([...list].sort((a, b) => Number(b.current) - Number(a.current))),
+          (error) => {
+            setBranches([])
+            setNotice(ipcErrorMessage(error))
+          }
+        )
+      } else {
+        setBranches([])
+      }
       const editor = activeEditor()
       const editorActions: PaletteCommand[] =
         editor && editor.getModel()
@@ -1277,10 +1334,301 @@ export default function App(): React.JSX.Element {
     if (showing) window.setTimeout(() => activeEditor()?.focus(), 0)
   }, [activePath, previewPaths, activeEditor])
 
+  // --- Git ---------------------------------------------------------------
+
+  /** A tab with no buffer: a diff, a commit page. */
+  const openVirtual = useCallback((path: string) => {
+    setNotice(null)
+    setLayout((current) => openInGroup(current, current.activeGroup, path))
+  }, [])
+
+  const openDiffTab = useCallback(
+    (relativePath: string) => openVirtual(diffPath(relativePath)),
+    [openVirtual]
+  )
+
+  const openCommitTab = useCallback(
+    (commit: GitCommit) => openVirtual(commitPath(commit.sha, commit.summary)),
+    [openVirtual]
+  )
+
+  const showChanges = useCallback((tab: ChangesTab) => {
+    setSidebarVisible(true)
+    setSidebarView('changes')
+    setChangesTab(tab)
+  }, [])
+
+  /** Run one git command with the sync button and status bar showing what is happening. */
+  const runGitOp = useCallback(
+    async (label: string, work: () => Promise<string | null>): Promise<boolean> => {
+      if (gitBusy) return false
+      setGitBusy(label)
+      setNotice(label)
+      try {
+        const message = await work()
+        setNotice(message)
+        return true
+      } catch (error) {
+        setNotice(ipcErrorMessage(error))
+        return false
+      } finally {
+        setGitBusy(null)
+      }
+    },
+    [gitBusy]
+  )
+
+  const commitChanges = useCallback(async () => {
+    const summary = draft.summary.trim()
+    const included = git.changes.filter((change) => !excluded.has(change.path))
+    if (!summary || included.length === 0) return
+    const paths = included.flatMap((change) =>
+      change.oldPath ? [change.path, change.oldPath] : [change.path]
+    )
+    const message = draft.description.trim()
+      ? `${summary}\n\n${draft.description.trim()}\n`
+      : `${summary}\n`
+    await runGitOp('Committing…', async () => {
+      const sha = await window.api.gitCommit(message, paths)
+      setLastCommit({ sha, summary, at: Date.now() })
+      setDraft({ summary: '', description: '' })
+      setExcluded(new Set())
+      return `Committed ${included.length} ${included.length === 1 ? 'file' : 'files'}`
+    })
+  }, [draft, git.changes, excluded, runGitOp])
+
+  const undoCommit = useCallback(async () => {
+    await runGitOp('Undoing commit…', async () => {
+      const message = await window.api.gitUndoCommit()
+      const [summary = '', ...rest] = message.split('\n')
+      setDraft({ summary, description: rest.join('\n').trim() })
+      setLastCommit(null)
+      showChanges('changes')
+      return 'Undid the last commit. Its changes are back in the list.'
+    })
+  }, [runGitOp, showChanges])
+
+  const pushChanges = useCallback(
+    () => runGitOp('Pushing…', async () => (await window.api.gitPush()).message),
+    [runGitOp]
+  )
+  const pullChanges = useCallback(
+    () => runGitOp('Pulling…', async () => (await window.api.gitPull()).message),
+    [runGitOp]
+  )
+  const fetchChanges = useCallback(
+    () => runGitOp('Fetching…', async () => (await window.api.gitFetch()).message),
+    [runGitOp]
+  )
+
+  /** The sync button: publish, pull, push, or fetch, whichever the branch needs. */
+  const syncChanges = useCallback(() => {
+    switch (syncActionFor(git)) {
+      case 'publish':
+      case 'push':
+        void pushChanges()
+        break
+      case 'pull':
+        void pullChanges()
+        break
+      case 'fetch':
+        void fetchChanges()
+        break
+      default:
+        setNotice('No remote is configured. Add one with git remote add, then push.')
+    }
+  }, [git, pushChanges, pullChanges, fetchChanges])
+
+  const discardChanges = useCallback(async (changes: GitChange[]) => {
+    if (changes.length === 0) return
+    // A diff tab of a discarded file keeps working (it shows no changes),
+    // but a buffer holding its old text would look dirty against the
+    // restored disk copy, so those reload like any file changed on disk.
+    try {
+      const done = await window.api.gitDiscard(changes)
+      if (!done) return
+      setNotice(
+        changes.length === 1
+          ? `Discarded changes to ${basename(changes[0].path)}`
+          : `Discarded changes to ${changes.length} files`
+      )
+    } catch (error) {
+      setNotice(ipcErrorMessage(error))
+    }
+  }, [])
+
+  const checkoutBranch = useCallback(
+    (name: string) => {
+      void runGitOp(`Switching to ${name}…`, async () => {
+        await window.api.gitCheckout(name)
+        return `On ${name}`
+      })
+    },
+    [runGitOp]
+  )
+
+  const createBranch = useCallback(
+    (name: string) => {
+      void runGitOp(`Creating ${name}…`, async () => {
+        await window.api.gitCreateBranch(name)
+        return `Created and switched to ${name}`
+      })
+    },
+    [runGitOp]
+  )
+
+  /** Open the repository, a commit, or a new pull request on the code host. */
+  const openRemote = useCallback(
+    async (target: { kind: 'repo' } | { kind: 'commit'; sha: string } | { kind: 'pr' }) => {
+      if (!git.repo) {
+        setNotice('This folder is not a git repository')
+        return
+      }
+      try {
+        const info = await window.api.gitRemoteInfo()
+        if (!info.url) {
+          setNotice(
+            info.name
+              ? `The ${info.name} remote is not a web address the app knows how to open`
+              : 'No remote is configured for this repository'
+          )
+          return
+        }
+        const gitlab = info.host?.includes('gitlab')
+        let url = info.url
+        if (target.kind === 'commit')
+          url = `${info.url}/${gitlab ? '-/commit' : 'commit'}/${target.sha}`
+        if (target.kind === 'pr') {
+          if (!git.branch || git.detached) {
+            setNotice('Switch to a branch first')
+            return
+          }
+          if (!git.upstream) {
+            setNotice('Publish the branch first, then create the pull request')
+            return
+          }
+          const branch = encodeURIComponent(git.branch)
+          url = gitlab
+            ? `${info.url}/-/merge_requests/new?merge_request%5Bsource_branch%5D=${branch}`
+            : `${info.url}/compare/${branch}?expand=1`
+        }
+        window.open(url)
+      } catch (error) {
+        setNotice(ipcErrorMessage(error))
+      }
+    },
+    [git]
+  )
+
+  // From a file, its diff; from a diff, its file.
+  const diffActiveFile = useCallback(() => {
+    if (!activePath) return
+    const diffed = diffTarget(activePath)
+    if (diffed !== null) {
+      if (root) void openFile(`${root}/${diffed}`)
+      return
+    }
+    if (!git.repo) {
+      setNotice('This folder is not a git repository')
+      return
+    }
+    if (isVirtual(activePath) || !isInside(root, activePath)) return
+    openDiffTab(toRelative(root, activePath))
+  }, [activePath, root, git.repo, openFile, openDiffTab])
+
+  useEffect(
+    () =>
+      window.api.onChangeAction(({ action, path }) => {
+        const currentRoot = rootRef.current
+        switch (action) {
+          case 'open-diff':
+            openDiffTab(path)
+            break
+          case 'open-file':
+            if (currentRoot) void openFile(`${currentRoot}/${path}`)
+            break
+          case 'discard': {
+            const change = workspaceStore.git.change(path)
+            if (change) void discardChanges([change])
+            break
+          }
+          case 'ignore':
+            window.api.gitIgnore(path).then(
+              () => setNotice(`Added ${path} to .gitignore`),
+              (error) => setNotice(ipcErrorMessage(error))
+            )
+            break
+        }
+      }),
+    [openDiffTab, openFile, discardChanges]
+  )
+
+  useEffect(
+    () =>
+      window.api.onCommitAction(({ action, sha }) => {
+        switch (action) {
+          case 'undo':
+            void undoCommit()
+            break
+          case 'reset':
+            void runGitOp(`Resetting to ${sha.slice(0, 7)}…`, async () => {
+              const done = await window.api.gitResetToCommit(sha)
+              return done ? `Reset to ${sha.slice(0, 7)}. Later changes are in the list.` : null
+            })
+            break
+          case 'view-online':
+            void openRemote({ kind: 'commit', sha })
+            break
+          case 'copy-sha':
+            void navigator.clipboard.writeText(sha)
+            break
+        }
+      }),
+    [undoCommit, runGitOp, openRemote]
+  )
+
   // Every command, whether it came from a menu accelerator or the palette.
   const runCommand = useCallback(
     (id: CommandId) => {
       switch (id) {
+        case 'show-changes':
+          showChanges('changes')
+          break
+        case 'show-history':
+          showChanges('history')
+          break
+        case 'diff-active-file':
+          diffActiveFile()
+          break
+        case 'git-commit':
+          showChanges('changes')
+          setCommitFocusTick((tick) => tick + 1)
+          break
+        case 'undo-commit':
+          if (git.repo && !git.unborn) void undoCommit()
+          else setNotice('Nothing to undo')
+          break
+        case 'git-push':
+          void pushChanges()
+          break
+        case 'git-pull':
+          void pullChanges()
+          break
+        case 'git-fetch':
+          void fetchChanges()
+          break
+        case 'switch-branch':
+          openBar('@')
+          break
+        case 'new-branch':
+          openBar('@')
+          break
+        case 'open-on-github':
+          void openRemote({ kind: 'repo' })
+          break
+        case 'create-pull-request':
+          void openRemote({ kind: 'pr' })
+          break
         case 'new-untitled':
           newUntitled()
           break
@@ -1312,7 +1660,8 @@ export default function App(): React.JSX.Element {
           const path = closedTabs[closedTabs.length - 1]
           if (!path) break
           setClosedTabs((stack) => stack.slice(0, -1))
-          void openFile(path)
+          if (path === SETTINGS_PATH) openVirtual(path)
+          else void openFile(path)
           break
         }
         case 'next-tab':
@@ -1412,6 +1761,7 @@ export default function App(): React.JSX.Element {
       splitActive,
       focusGroup,
       openFile,
+      openVirtual,
       openBar,
       showSearch,
       openSettingsTab,
@@ -1419,7 +1769,16 @@ export default function App(): React.JSX.Element {
       activeEditor,
       activePath,
       closedTabs,
-      root
+      root,
+      showChanges,
+      diffActiveFile,
+      undoCommit,
+      pushChanges,
+      pullChanges,
+      fetchChanges,
+      openRemote,
+      git.repo,
+      git.unborn
     ]
   )
 
@@ -1435,8 +1794,15 @@ export default function App(): React.JSX.Element {
   // keeps the menu from firing a second time.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.shiftKey || event.altKey) return
+      if (event.altKey) return
       const key = event.key.toLowerCase()
+      // Control+Shift+G (Changes) is Control-only too, hence the same treatment.
+      if (event.ctrlKey && !event.metaKey && event.shiftKey && key === 'g') {
+        event.preventDefault()
+        runCommand('show-changes')
+        return
+      }
+      if (event.shiftKey) return
       if (hasPrimaryModifier(event) && key === 'b') {
         event.preventDefault()
         runCommand('toggle-sidebar')
@@ -1539,8 +1905,60 @@ export default function App(): React.JSX.Element {
     .filter(Boolean)
     .join(' ')
   const activeViewer = activePath ? viewerKind(activePath) : null
+  const activeDiff = activePath ? diffTarget(activePath) : null
+  const activeCommit = activePath ? commitTarget(activePath) : null
   const showEmpty =
-    groupIds.length === 1 && !activeModel && activePath !== SETTINGS_PATH && !activeViewer
+    groupIds.length === 1 &&
+    !activeModel &&
+    activePath !== SETTINGS_PATH &&
+    !activeViewer &&
+    activeDiff === null &&
+    !activeCommit
+  const changesView = root ? (
+    <ChangesView
+      git={git}
+      tab={changesTab}
+      onTabChange={setChangesTab}
+      excluded={excluded}
+      onToggle={(path) =>
+        setExcluded((current) => {
+          const next = new Set(current)
+          if (next.has(path)) next.delete(path)
+          else next.add(path)
+          return next
+        })
+      }
+      onToggleAll={(include) =>
+        setExcluded(include ? new Set() : new Set(git.changes.map((change) => change.path)))
+      }
+      draft={draft}
+      onDraftChange={setDraft}
+      onCommit={() => void commitChanges()}
+      busy={gitBusy}
+      lastCommit={lastCommit}
+      onUndo={() => void undoCommit()}
+      onSync={syncChanges}
+      selected={activeDiff}
+      onOpenDiff={openDiffTab}
+      onChangeContextMenu={(change) =>
+        window.api.showChangeMenu({
+          path: change.path,
+          status: change.status,
+          oldPath: change.oldPath
+        })
+      }
+      onSwitchBranch={() => openBar('@')}
+      onOpenCommit={openCommitTab}
+      onCommitContextMenu={(commit) =>
+        window.api.showCommitMenu({
+          sha: commit.sha,
+          isHead: commit.sha === git.head,
+          hasRemoteUrl: git.hasRemote
+        })
+      }
+      focusTick={commitFocusTick}
+    />
+  ) : null
 
   return (
     <WorkspaceContext.Provider value={workspace}>
@@ -1555,12 +1973,15 @@ export default function App(): React.JSX.Element {
             files={files}
             recent={recentRelative}
             folders={recentFolders}
+            branches={branches}
             commands={paletteCommands}
             onOpen={() => openBar('')}
             onClose={closeBar}
             onOpenFile={(relative) => void openFile(root ? `${root}/${relative}` : relative)}
             onOpenFolder={(path) => void openFolder(path)}
             onGotoLine={gotoLine}
+            onCheckout={checkoutBranch}
+            onCreateBranch={createBranch}
           />
         </header>
         {sidebarVisible && root && (
@@ -1578,6 +1999,7 @@ export default function App(): React.JSX.Element {
             dirty={dirty}
             onOpenFile={(path) => void openFile(path)}
             onMovePath={(from, toDir) => void dropOnFolder(from, toDir)}
+            changes={changesView}
           />
         )}
         {sidebarVisible && !root && <aside className="sidebar" />}
@@ -1607,6 +2029,31 @@ export default function App(): React.JSX.Element {
                       )
                     } else if (active && kind) {
                       view = <FileViewer key={active} path={active} kind={kind} />
+                    } else if (active && root && diffTarget(active) !== null) {
+                      const relative = diffTarget(active) ?? ''
+                      view = (
+                        <DiffView
+                          key={active}
+                          root={root}
+                          relativePath={relative}
+                          git={git}
+                          model={buffers.get(`${root}/${relative}`)}
+                          settings={settings}
+                          themeId={themeId}
+                          onOpenFile={() => void openFile(`${root}/${relative}`)}
+                          onDiffStyleChange={(diffStyle) => changeSettings({ diffStyle })}
+                        />
+                      )
+                    } else if (active && commitTarget(active)) {
+                      view = (
+                        <CommitView
+                          key={active}
+                          sha={commitTarget(active)?.sha ?? ''}
+                          settings={settings}
+                          themeId={themeId}
+                          onOpenFile={(relative) => void openFile(`${root}/${relative}`)}
+                        />
+                      )
                     } else if (active && model && previewPaths.has(active)) {
                       view = (
                         <MarkdownView
@@ -1686,7 +2133,11 @@ export default function App(): React.JSX.Element {
                 ? 'Image'
                 : activeViewer === 'pdf'
                   ? 'PDF'
-                  : null
+                  : activeDiff !== null
+                    ? 'Diff'
+                    : activeCommit
+                      ? 'Commit'
+                      : null
           }
           indent={
             activeModel && indentVersion >= 0
@@ -1713,6 +2164,7 @@ export default function App(): React.JSX.Element {
           themeId={themeId}
           themes={THEMES}
           onThemeChange={setThemeId}
+          onSwitchBranch={() => openBar('@')}
         />
         {sheetOpen && <ShortcutsSheet onClose={() => setSheetOpen(false)} />}
       </div>

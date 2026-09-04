@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import fuzzysort from 'fuzzysort'
-import { Folder, Search } from 'react-feather'
-import type { RecentFolder } from '@shared/types'
+import { Check, Folder, GitBranch, Plus, Search } from 'react-feather'
+import type { GitBranch as Branch, RecentFolder } from '@shared/types'
+import { relativeTime } from '../lib/relativeTime'
 import { basename, dirname } from '../lib/paths'
 import { badgeFor } from '../lib/fileBadges'
 import { Keys } from './Keys'
@@ -23,17 +24,23 @@ interface Props {
   recent: string[]
   /** Other folders opened recently, newest first, for the `~` picker. */
   folders: RecentFolder[]
+  /** Branches for the `@` picker, current first; null while they load. */
+  branches: Branch[] | null
   commands: PaletteCommand[]
   onOpen: () => void
   onClose: () => void
   onOpenFile: (relativePath: string) => void
   onOpenFolder: (path: string) => void
   onGotoLine: (line: number) => void
+  onCheckout: (branch: string) => void
+  onCreateBranch: (name: string) => void
 }
 
 type Item =
   | { kind: 'file'; path: string; parts: React.ReactNode }
   | { kind: 'folder'; folder: RecentFolder; parts: React.ReactNode }
+  | { kind: 'branch'; branch: Branch; parts: React.ReactNode }
+  | { kind: 'new-branch'; name: string }
   | { kind: 'command'; command: PaletteCommand; parts: React.ReactNode }
   | { kind: 'line'; line: number }
   | { kind: 'empty'; message: string }
@@ -47,9 +54,9 @@ function highlight<
 }
 
 // The search bar in the title strip. Idle, it is an empty input whose
-// placeholder is the folder name; touching it opens the dropdown. Four
+// placeholder is the folder name; touching it opens the dropdown. Five
 // modes by prefix: nothing for files, ":" for a line number, ">" for
-// commands, "~" for recent folders.
+// commands, "~" for recent folders, "@" for branches.
 export function CommandBar(props: Props): React.JSX.Element {
   const { root, session, onOpen } = props
   if (!session) {
@@ -81,11 +88,14 @@ function OpenBar({
   files,
   recent,
   folders,
+  branches,
   commands,
   onClose,
   onOpenFile,
   onOpenFolder,
   onGotoLine,
+  onCheckout,
+  onCreateBranch,
   initialQuery
 }: Props & { initialQuery: string }): React.JSX.Element {
   const [query, setQuery] = useState(initialQuery)
@@ -128,6 +138,31 @@ function OpenBar({
         parts: highlight(result)
       }))
     }
+    if (query.startsWith('@')) {
+      const text = query.slice(1).trim()
+      if (branches === null) return [{ kind: 'empty', message: 'Loading branches…' }]
+      if (branches.length === 0 && !text)
+        return [{ kind: 'empty', message: 'No branches yet. Type a name to create one.' }]
+      const items: Item[] = []
+      if (!text) {
+        items.push(
+          ...branches.map((branch): Item => ({ kind: 'branch', branch, parts: branch.name }))
+        )
+      } else {
+        const results = fuzzysort.go(text, branches, { key: 'name', limit: LIMIT })
+        items.push(
+          ...results.map((result): Item => ({
+            kind: 'branch',
+            branch: result.obj,
+            parts: highlight(result)
+          }))
+        )
+        // Typing a name no branch has offers to create it, like GitHub Desktop.
+        if (!branches.some((branch) => branch.name === text) && !/[\s~^:?*[\\]/.test(text))
+          items.push({ kind: 'new-branch', name: text })
+      }
+      return items.length ? items : [{ kind: 'empty', message: 'No matching branches' }]
+    }
     const text = query.trim()
     if (!text) {
       if (recent.length === 0 && files.length === 0)
@@ -142,7 +177,7 @@ function OpenBar({
       path: result.target,
       parts: highlight(result)
     }))
-  }, [query, files, recent, folders, commands])
+  }, [query, files, recent, folders, branches, commands])
 
   useEffect(() => {
     listRef.current?.children[selected]?.scrollIntoView({ block: 'nearest' })
@@ -151,6 +186,9 @@ function OpenBar({
   function choose(item: Item): void {
     if (item.kind === 'file') onOpenFile(item.path)
     else if (item.kind === 'folder') onOpenFolder(item.folder.path)
+    else if (item.kind === 'branch') {
+      if (!item.branch.current) onCheckout(item.branch.name)
+    } else if (item.kind === 'new-branch') onCreateBranch(item.name)
     else if (item.kind === 'command') item.command.run()
     else if (item.kind === 'line') onGotoLine(item.line)
     else return
@@ -178,7 +216,9 @@ function OpenBar({
       ? 'Go to line'
       : query.startsWith('~')
         ? 'Switch to a recent folder'
-        : `Search files in ${root ? basename(root) : 'this folder'}  (: line, > commands, ~ folders)`
+        : query.startsWith('@')
+          ? 'Switch to a branch, or type a new name'
+          : `Search files in ${root ? basename(root) : 'this folder'}  (: line, > commands, ~ folders, @ branches)`
 
   return (
     <div className="command-bar">
@@ -243,6 +283,41 @@ function OpenBar({
                   <span className="result-dir">{dirname(item.folder.display)}</span>
                 </span>
                 <span className="result-parts">{item.parts}</span>
+              </li>
+            )
+          }
+          if (item.kind === 'branch') {
+            const { branch } = item
+            return (
+              <li key={`b:${branch.remote ? 'r:' : ''}${branch.name}`} {...common}>
+                <span className="icon-slot">
+                  {branch.current ? (
+                    <Check className="branch-current" size={13} aria-label="Current branch" />
+                  ) : (
+                    <GitBranch className="folder-icon" size={13} aria-hidden="true" />
+                  )}
+                </span>
+                <span className="result-label">
+                  <span className="result-name">{item.parts}</span>
+                  <span className="result-dir">
+                    {branch.remote ? 'on the remote' : branch.date ? relativeTime(branch.date) : ''}
+                  </span>
+                </span>
+                {branch.upstream && <span className="result-parts">{branch.upstream}</span>}
+              </li>
+            )
+          }
+          if (item.kind === 'new-branch') {
+            return (
+              <li key="new-branch" {...common}>
+                <span className="icon-slot">
+                  <Plus className="folder-icon" size={13} aria-hidden="true" />
+                </span>
+                <span className="result-label">
+                  <span className="result-name">Create branch {item.name}</span>
+                  <span className="result-dir">from the current branch</span>
+                </span>
+                <Keys accelerator="Enter" />
               </li>
             )
           }

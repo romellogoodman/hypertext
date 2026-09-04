@@ -3,7 +3,8 @@ import ignore, { type Ignore } from 'ignore'
 import { execFile } from 'child_process'
 import path from 'path'
 import { promisify } from 'util'
-import type { GitEntry, GitFileStatus, GitState, WorkspaceEvent } from '../shared/types'
+import type { GitState, WorkspaceEvent } from '../shared/types'
+import { NO_REPO, fetch as gitFetch, repoInfo, stamp, status, type RepoInfo } from './git'
 import { log } from './log'
 
 const execFileAsync = promisify(execFile)
@@ -16,7 +17,10 @@ const INDEX_DEBOUNCE_MS = 1000
 const GIT_DEBOUNCE_MS = 750
 /** A focus-triggered refresh is skipped this soon after the last one. */
 const GIT_FOCUS_MIN_GAP_MS = 2000
-const NO_REPO: GitState = { repo: false, branch: null, ahead: 0, behind: 0, entries: [] }
+/** Background fetch, so ahead/behind stays honest while the app is open. */
+const FETCH_INTERVAL_MS = 10 * 60_000
+/** A focus-triggered fetch is skipped this soon after the last one. */
+const FETCH_FOCUS_MIN_GAP_MS = 5 * 60_000
 /** Directory names never indexed, watched, or searched, at any depth. */
 const SKIPPED_DIRS = new Set(['node_modules', '.git'])
 
@@ -80,16 +84,20 @@ export class Workspace {
   private root: string | null = null
   private watcher: FSWatcher | null = null
   private ignoreTree: IgnoreTree | null = null
-  private isRepo = false
+  private repo: RepoInfo | null = null
   private pendingDirs = new Set<string>()
   private pendingFiles = new Set<string>()
   private treeTimer: NodeJS.Timeout | null = null
   private indexTimer: NodeJS.Timeout | null = null
   private gitTimer: NodeJS.Timeout | null = null
+  private fetchTimer: NodeJS.Timeout | null = null
   private gitRunning = false
   private gitQueued = false
   private lastGitAt = 0
   private lastGitStamp = ''
+  private lastFetchAt = 0
+  private fetchFailed = false
+  private gitState: GitState = NO_REPO
   private files: string[] = []
 
   constructor(private readonly emit: Emit) {}
@@ -98,22 +106,31 @@ export class Workspace {
     await this.close()
     this.root = root
     this.ignoreTree = new IgnoreTree(root)
-    this.isRepo = await isGitRepo(root)
+    this.repo = await repoInfo(root)
     this.startWatcher(root)
     await Promise.all([this.publishIndex(), this.refreshGit()])
+    if (this.repo) {
+      this.fetchTimer = setInterval(() => void this.fetchInBackground(), FETCH_INTERVAL_MS)
+      void this.fetchInBackground()
+    }
   }
 
   async close(): Promise<void> {
     for (const timer of [this.treeTimer, this.indexTimer, this.gitTimer])
       if (timer) clearTimeout(timer)
-    this.treeTimer = this.indexTimer = this.gitTimer = null
+    if (this.fetchTimer) clearInterval(this.fetchTimer)
+    this.treeTimer = this.indexTimer = this.gitTimer = this.fetchTimer = null
     this.pendingDirs.clear()
     this.pendingFiles.clear()
     this.lastGitAt = 0
     this.lastGitStamp = ''
+    this.lastFetchAt = 0
+    this.fetchFailed = false
+    this.gitState = NO_REPO
     this.watcher?.close()
     this.watcher = null
     this.ignoreTree = null
+    this.repo = null
     this.root = null
     this.files = []
   }
@@ -127,16 +144,28 @@ export class Workspace {
     return this.files
   }
 
+  /** The last git status sent to the renderer. */
+  get currentGit(): GitState {
+    return this.gitState
+  }
+
+  /** The repository's git directory, or null when the folder is not a repo's top level. */
+  get gitDir(): string | null {
+    return this.repo?.gitDir ?? null
+  }
+
   /**
    * Git status on window focus, skipped when it ran a moment ago or nothing
    * in .git moved since (index, HEAD, packed-refs mtimes). Git commands in a
    * terminal change those files, so this still catches up on every real change.
+   * A fetch follows when the last one is old enough.
    */
   refreshGitOnFocus(): void {
-    const root = this.root
-    if (!root || !this.isRepo) return
+    const repo = this.repo
+    if (!this.root || !repo) return
+    if (Date.now() - this.lastFetchAt > FETCH_FOCUS_MIN_GAP_MS) void this.fetchInBackground()
     if (Date.now() - this.lastGitAt < GIT_FOCUS_MIN_GAP_MS) return
-    if (gitStamp(root) === this.lastGitStamp) return
+    if (stamp(repo.gitDir) === this.lastGitStamp) return
     void this.refreshGit()
   }
 
@@ -150,11 +179,20 @@ export class Workspace {
     }
     this.gitRunning = true
     try {
-      const stamp = this.isRepo ? gitStamp(root) : ''
-      const state = this.isRepo ? await gitStatus(root) : NO_REPO
+      const repo = this.repo
+      const current = repo ? stamp(repo.gitDir) : ''
+      let state = NO_REPO
+      if (repo) {
+        try {
+          state = await status(root, repo.gitDir)
+        } catch (error) {
+          log('git status', error)
+        }
+      }
       if (this.root === root) {
         this.lastGitAt = Date.now()
-        this.lastGitStamp = stamp
+        this.lastGitStamp = current
+        this.gitState = state
         this.emit({ type: 'git', root, state })
       }
     } finally {
@@ -164,6 +202,27 @@ export class Workspace {
         void this.refreshGit()
       }
     }
+  }
+
+  /**
+   * `git fetch` without anyone asking, so the sync button and the arrows in
+   * the status bar reflect the remote. Never prompts (GIT_TERMINAL_PROMPT is
+   * off); a failure is logged once and tried again next time.
+   */
+  private async fetchInBackground(): Promise<void> {
+    const root = this.root
+    if (!root || !this.repo || !this.gitState.hasRemote) return
+    this.lastFetchAt = Date.now()
+    try {
+      await gitFetch(root)
+      this.fetchFailed = false
+    } catch (error) {
+      if (!this.fetchFailed) log('background fetch', error)
+      this.fetchFailed = true
+    }
+    // FETCH_HEAD and refs/remotes changed; the watcher usually notices, but
+    // a repo whose .git lives elsewhere (a worktree) would not.
+    if (this.root === root) this.scheduleGit()
   }
 
   // One recursive watcher for the whole root (FSEvents on macOS, one
@@ -194,11 +253,13 @@ export class Workspace {
     const rel = filename.split(path.sep).join('/')
     const segments = rel.split('/')
     if (segments[0] === '.git') {
-      // Only the bits of .git that mean "the branch or index moved".
+      // Only the bits of .git that mean "the branch, the index, or a merge moved".
       if (
         rel === '.git/HEAD' ||
         rel === '.git/index' ||
         rel === '.git/packed-refs' ||
+        rel === '.git/FETCH_HEAD' ||
+        rel === '.git/MERGE_HEAD' ||
         rel.startsWith('.git/refs/')
       ) {
         this.scheduleGit()
@@ -251,7 +312,7 @@ export class Workspace {
   }
 
   private scheduleGit(): void {
-    if (!this.isRepo) return
+    if (!this.repo) return
     if (this.gitTimer) clearTimeout(this.gitTimer)
     this.gitTimer = setTimeout(() => {
       this.gitTimer = null
@@ -263,35 +324,11 @@ export class Workspace {
     const root = this.root
     const tree = this.ignoreTree
     if (!root || !tree) return
-    const files = this.isRepo ? await gitListFiles(root) : await walkFiles(root, tree)
+    const files = this.repo ? await gitListFiles(root) : await walkFiles(root, tree)
     if (this.root === root) {
       this.files = files
       this.emit({ type: 'index', root, files })
     }
-  }
-}
-
-/** mtimes of the .git files that change when history, the index, or the branch does. */
-function gitStamp(root: string): string {
-  return ['index', 'HEAD', 'packed-refs']
-    .map((name) => {
-      try {
-        return String(fs.statSync(path.join(root, '.git', name)).mtimeMs)
-      } catch {
-        return '-'
-      }
-    })
-    .join('|')
-}
-
-async function isGitRepo(root: string): Promise<boolean> {
-  try {
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd: root })
-    // git resolves symlinks (macOS reports /var as /private/var), so compare real paths.
-    const [top, real] = await Promise.all([fsp.realpath(stdout.trim()), fsp.realpath(root)])
-    return top === real
-  } catch {
-    return false
   }
 }
 
@@ -327,75 +364,3 @@ async function walkFiles(root: string, tree: IgnoreTree): Promise<string[]> {
   }
   return files
 }
-
-function statusFromXY(xy: string): GitFileStatus {
-  const [x, y] = xy
-  if (x === 'A') return 'added'
-  if (x === 'D' || y === 'D') return 'deleted'
-  if (x === 'R' || x === 'C') return 'renamed'
-  return 'modified'
-}
-
-// `git status --porcelain=v2 --branch -z --ignored=matching` in one call gives
-// the branch, ahead/behind, every changed path, untracked paths, and ignored
-// paths. `matching` is an order of magnitude cheaper than the traditional
-// `--ignored` on big repos and lists the same paths our tree can use.
-async function gitStatus(root: string): Promise<GitState> {
-  let stdout: string
-  try {
-    ;({ stdout } = await execFileAsync(
-      'git',
-      [
-        '--no-optional-locks',
-        'status',
-        '--porcelain=v2',
-        '--branch',
-        '-z',
-        '--ignored=matching',
-        '--untracked-files=normal'
-      ],
-      { cwd: root, maxBuffer: 64 * 1024 * 1024 }
-    ))
-  } catch {
-    return NO_REPO
-  }
-
-  const state: GitState = { repo: true, branch: null, ahead: 0, behind: 0, entries: [] }
-  let oid = ''
-  const fields = stdout.split('\0')
-  for (let i = 0; i < fields.length; i++) {
-    const record = fields[i]
-    if (!record) continue
-    if (record.startsWith('# branch.head ')) {
-      state.branch = record.slice('# branch.head '.length)
-    } else if (record.startsWith('# branch.oid ')) {
-      oid = record.slice('# branch.oid '.length)
-    } else if (record.startsWith('# branch.ab ')) {
-      const match = /\+(\d+) -(\d+)/.exec(record)
-      if (match) {
-        state.ahead = Number(match[1])
-        state.behind = Number(match[2])
-      }
-    } else if (record.startsWith('# ')) {
-      // Other headers (upstream) are not needed.
-    } else if (record.startsWith('1 ')) {
-      const parts = record.split(' ')
-      state.entries.push({ path: parts.slice(8).join(' '), status: statusFromXY(parts[1]) })
-    } else if (record.startsWith('2 ')) {
-      const parts = record.split(' ')
-      state.entries.push({ path: parts.slice(9).join(' '), status: statusFromXY(parts[1]) })
-      i++ // the original path follows as its own NUL-terminated field
-    } else if (record.startsWith('u ')) {
-      const parts = record.split(' ')
-      state.entries.push({ path: parts.slice(10).join(' '), status: 'conflict' })
-    } else if (record.startsWith('? ')) {
-      state.entries.push({ path: record.slice(2), status: 'untracked' })
-    } else if (record.startsWith('! ')) {
-      state.entries.push({ path: record.slice(2), status: 'ignored' })
-    }
-  }
-  if (state.branch === '(detached)') state.branch = oid ? oid.slice(0, 7) : 'detached'
-  return state
-}
-
-export type { GitEntry }

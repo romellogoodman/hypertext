@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
+  ChangeAction,
   CliOpenRequest,
+  CommitAction,
   ContextAction,
   HypertextApi,
   MenuAction,
@@ -98,6 +100,35 @@ const api: HypertextApi = {
     const listener = (_event: unknown, event: WorkspaceEvent): void => callback(event)
     ipcRenderer.on('workspace-event', listener)
     return () => ipcRenderer.removeListener('workspace-event', listener)
+  },
+  gitRefresh: () => ipcRenderer.send('git-refresh'),
+  gitWorkingDiff: (path, oldPath) => ipcRenderer.invoke('git-working-diff', path, oldPath),
+  gitLog: (skip, limit) => ipcRenderer.invoke('git-log', skip, limit),
+  gitCommitDetail: (sha) => ipcRenderer.invoke('git-commit-detail', sha),
+  gitCommitFile: (sha, path, oldPath) => ipcRenderer.invoke('git-commit-file', sha, path, oldPath),
+  gitCommit: (message, paths) => ipcRenderer.invoke('git-commit', message, paths),
+  gitUndoCommit: () => ipcRenderer.invoke('git-undo-commit'),
+  gitResetToCommit: (sha) => ipcRenderer.invoke('git-reset-to-commit', sha),
+  gitDiscard: (changes) => ipcRenderer.invoke('git-discard', changes),
+  gitPush: () => ipcRenderer.invoke('git-push'),
+  gitPull: () => ipcRenderer.invoke('git-pull'),
+  gitFetch: () => ipcRenderer.invoke('git-fetch'),
+  gitBranches: () => ipcRenderer.invoke('git-branches'),
+  gitCheckout: (branch) => ipcRenderer.invoke('git-checkout', branch),
+  gitCreateBranch: (name) => ipcRenderer.invoke('git-create-branch', name),
+  gitRemoteInfo: () => ipcRenderer.invoke('git-remote-info'),
+  gitIgnore: (pattern) => ipcRenderer.invoke('git-ignore', pattern),
+  showChangeMenu: (target) => ipcRenderer.send('show-change-menu', target),
+  onChangeAction: (callback) => {
+    const listener = (_event: unknown, action: ChangeAction): void => callback(action)
+    ipcRenderer.on('change-action', listener)
+    return () => ipcRenderer.removeListener('change-action', listener)
+  },
+  showCommitMenu: (target) => ipcRenderer.send('show-commit-menu', target),
+  onCommitAction: (callback) => {
+    const listener = (_event: unknown, action: CommitAction): void => callback(action)
+    ipcRenderer.on('commit-action', listener)
+    return () => ipcRenderer.removeListener('commit-action', listener)
   },
   platform: process.platform
 }

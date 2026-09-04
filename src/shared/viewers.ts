@@ -49,9 +49,14 @@ export function mimeType(path: string): string {
 /**
  * The URL the renderer loads a file through. The fixed host keeps the
  * absolute path intact in the URL's path. `version` changes after the file
- * changed on disk, so the browser fetches it again.
+ * changed on disk, so the browser fetches it again. With `rev`, main serves
+ * the file as it was at that commit instead of what is on disk.
  */
-export function fileUrl(path: string, version = 0): string {
+export function fileUrl(path: string, version = 0, rev?: string): string {
   const encoded = path.split('/').map(encodeURIComponent).join('/')
-  return `${FILE_SCHEME}://local${encoded}${version ? `?v=${version}` : ''}`
+  const query = new URLSearchParams()
+  if (version) query.set('v', String(version))
+  if (rev) query.set('rev', rev)
+  const search = query.toString()
+  return `${FILE_SCHEME}://local${encoded}${search ? `?${search}` : ''}`
 }

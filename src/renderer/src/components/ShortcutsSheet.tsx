@@ -15,6 +15,7 @@ const MENU_TITLES: Record<MenuName, string> = {
   file: 'File',
   edit: 'Edit',
   view: 'View',
+  git: 'Git',
   go: 'Go',
   help: 'Help'
 }
@@ -34,7 +35,15 @@ const EXTRA_SECTIONS: Array<{ title: string; rows: Row[] }> = [
     rows: [
       { label: 'Go to file', accelerator: 'CmdOrCtrl+P' },
       { label: 'Go to line (type : and a number)', accelerator: 'CmdOrCtrl+P' },
-      { label: 'Run a command (type >)', accelerator: 'CmdOrCtrl+Shift+P' }
+      { label: 'Run a command (type >)', accelerator: 'CmdOrCtrl+Shift+P' },
+      { label: 'Switch branch (type @)', accelerator: 'CmdOrCtrl+Shift+B' }
+    ]
+  },
+  {
+    title: 'Changes',
+    rows: [
+      { label: 'Commit the checked files', accelerator: 'CmdOrCtrl+Enter' },
+      { label: 'Open the file from a diff', accelerator: 'Enter' }
     ]
   },
   {
@@ -72,7 +81,7 @@ export function ShortcutsSheet({ onClose }: Props): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const menus = (['file', 'edit', 'view', 'go', 'help'] as MenuName[]).map((menu) => ({
+  const menus = (['file', 'edit', 'view', 'git', 'go', 'help'] as MenuName[]).map((menu) => ({
     title: MENU_TITLES[menu],
     rows: COMMANDS.filter(
       (command): command is Command & { accelerator: string } =>

@@ -83,6 +83,19 @@ Changing the theme does two things (see the theme effect in `App.tsx`):
 
 The defaults in `assets/app.css` only cover the moment before Monaco loads.
 
+## Diffs
+
+Diff tabs and commit pages are drawn by `@pierre/diffs`, not Monaco. It
+runs its own Shiki highlighter (the JavaScript regex engine, loading
+grammars by file name on demand) inside a shadow root, so it and the editor
+each hold a copy of the grammars they have used. It takes the same Shiki
+theme id the editor uses (`theme: themeId` in `DiffView.tsx` and
+`CommitView.tsx`), so a theme change recolors both; the header font,
+code font, size, and tab size come from CSS variables on the host
+(`--diffs-font-family` and friends, set from the editor settings). Its
+edit mode and worker pool are separate entry points that the app does not
+import.
+
 ## Large files
 
 Main refuses files over 20 MB. Above 5 MB (Monaco's own cutoff for bracket

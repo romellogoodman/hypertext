@@ -21,6 +21,8 @@ export interface Settings {
   autosaveDelay: number
   /** Save changed files when the editor loses focus: a tab switch, a click elsewhere, or the app going to the background. */
   autosaveOnFocusChange: boolean
+  /** How a diff lays out: two columns, or one with removals above additions. */
+  diffStyle: 'split' | 'unified'
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -36,7 +38,8 @@ export const DEFAULT_SETTINGS: Settings = {
   insertFinalNewline: false,
   formatOnSave: false,
   autosaveDelay: 0,
-  autosaveOnFocusChange: false
+  autosaveOnFocusChange: false,
+  diffStyle: 'split'
 }
 
 function num(value: unknown, fallback: number, min: number, max: number): number {
@@ -74,6 +77,7 @@ export function normalizeSettings(raw: unknown): Settings {
     autosaveOnFocusChange: bool(
       source.autosaveOnFocusChange,
       DEFAULT_SETTINGS.autosaveOnFocusChange
-    )
+    ),
+    diffStyle: source.diffStyle === 'unified' ? 'unified' : 'split'
   }
 }

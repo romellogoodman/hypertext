@@ -8,7 +8,14 @@ import { installMenu } from './menu'
 import * as store from './fs'
 import { log } from './log'
 import { Workspace } from './workspace'
-import { showContextMenu, showIndentMenu, showTabMenu } from './contextMenu'
+import * as git from './git'
+import {
+  showChangeMenu,
+  showCommitMenu,
+  showContextMenu,
+  showIndentMenu,
+  showTabMenu
+} from './contextMenu'
 import { getSettings, loadSettings, settingsPath, updateSettings } from './settings'
 import { formatText } from './format'
 import { deleteBackup, listBackups, writeBackup } from './backups'
@@ -24,7 +31,7 @@ import {
   type ReplaceRequest
 } from './search'
 import type { SearchRequest } from '../shared/search'
-import type { FormatRequest } from '../shared/types'
+import type { ChangeTarget, CommitTarget, FormatRequest, GitChange } from '../shared/types'
 
 const workspace = new Workspace((event) => {
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('workspace-event', event)
@@ -149,7 +156,207 @@ async function confirm(
   return result.response === 0
 }
 
+/** The open repository's root, for git handlers. */
+function repoRoot(): string {
+  const root = workspace.currentRoot
+  if (!root) throw new Error('No folder is open')
+  if (!workspace.gitDir) throw new Error('This folder is not a git repository')
+  return root
+}
+
+function checkSha(sha: unknown): string {
+  if (typeof sha !== 'string' || !/^[0-9a-f]{4,40}$/i.test(sha)) throw new Error('Bad commit id')
+  return sha
+}
+
+/** A root-relative path from the renderer, checked like any file operation. */
+function checkRel(root: string, rel: unknown): string {
+  if (typeof rel !== 'string' || !rel) throw new Error('Bad path')
+  store.insideRoot(join(root, rel))
+  return rel
+}
+
+// Git errors carry a sentence for the status bar; Electron forwards only
+// the message, prefixed with the class name, so plain Errors travel best.
+async function gitCall<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : String(error))
+  }
+}
+
+function registerGitIpc(): void {
+  ipcMain.on('git-refresh', () => void workspace.refreshGit())
+  ipcMain.handle('git-working-diff', (_event, rel: string, oldPath?: string) =>
+    gitCall(() => {
+      const root = repoRoot()
+      return git.workingDiff(
+        root,
+        checkRel(root, rel),
+        oldPath === undefined ? undefined : checkRel(root, oldPath)
+      )
+    })
+  )
+  ipcMain.handle('git-log', (_event, skip: number, limit: number) =>
+    gitCall(() =>
+      git.log(repoRoot(), Math.max(0, Number(skip) || 0), Math.min(500, Number(limit) || 100))
+    )
+  )
+  ipcMain.handle('git-commit-detail', (_event, sha: string) =>
+    gitCall(() => git.commitDetail(repoRoot(), checkSha(sha)))
+  )
+  ipcMain.handle('git-commit-file', (_event, sha: string, rel: string, oldPath?: string) =>
+    gitCall(() => {
+      const root = repoRoot()
+      return git.commitFileDiff(
+        root,
+        checkSha(sha),
+        checkRel(root, rel),
+        oldPath === undefined ? undefined : checkRel(root, oldPath)
+      )
+    })
+  )
+  ipcMain.handle('git-commit', (_event, message: string, paths: string[]) =>
+    gitCall(async () => {
+      const root = repoRoot()
+      if (!Array.isArray(paths)) throw new Error('Bad path list')
+      const sha = await git.commit(
+        root,
+        String(message),
+        paths.map((rel) => checkRel(root, rel))
+      )
+      void workspace.refreshGit()
+      return sha
+    })
+  )
+  ipcMain.handle('git-undo-commit', (event) =>
+    gitCall(async () => {
+      const root = repoRoot()
+      const win = BrowserWindow.fromWebContents(event.sender)
+      if (workspace.currentGit.changes.length > 0) {
+        const ok = await confirm(win, {
+          type: 'warning',
+          buttons: ['Undo Commit', 'Cancel'],
+          defaultId: 0,
+          cancelId: 1,
+          message: 'Undo the last commit?',
+          detail:
+            'You have changes in progress. Its changes come back as working changes alongside them.'
+        })
+        if (!ok) throw new Error('Undo cancelled')
+      }
+      const message = await git.undoCommit(root)
+      void workspace.refreshGit()
+      return message
+    })
+  )
+  ipcMain.handle('git-reset-to-commit', (event, sha: string) =>
+    gitCall(async () => {
+      const root = repoRoot()
+      const id = checkSha(sha)
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const ok = await confirm(win, {
+        type: 'warning',
+        buttons: ['Reset', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        message: `Reset the branch to ${id.slice(0, 7)}?`,
+        detail:
+          'Commits after it leave the branch and their changes become working changes. Nothing is deleted from disk.'
+      })
+      if (!ok) return false
+      await git.resetToCommit(root, id)
+      void workspace.refreshGit()
+      return true
+    })
+  )
+  ipcMain.handle('git-discard', (event, changes: GitChange[]) =>
+    gitCall(async () => {
+      const root = repoRoot()
+      if (!Array.isArray(changes) || changes.length === 0) return false
+      for (const change of changes) {
+        checkRel(root, change.path)
+        if (change.oldPath !== undefined) checkRel(root, change.oldPath)
+      }
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const ok = await confirm(win, {
+        type: 'warning',
+        buttons: ['Discard', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        message:
+          changes.length === 1
+            ? `Discard changes to '${basename(changes[0].path)}'?`
+            : `Discard changes to ${changes.length} files?`,
+        detail: 'Untracked files go to the Trash. Edits to tracked files cannot be restored.'
+      })
+      if (!ok) return false
+      await git.discard(root, changes, (file) => shell.trashItem(file))
+      void workspace.refreshGit()
+      return true
+    })
+  )
+  ipcMain.handle('git-push', () =>
+    gitCall(async () => {
+      const message = await git.push(repoRoot(), workspace.currentGit)
+      void workspace.refreshGit()
+      return { message }
+    })
+  )
+  ipcMain.handle('git-pull', () =>
+    gitCall(async () => {
+      const message = await git.pull(repoRoot(), workspace.currentGit)
+      void workspace.refreshGit()
+      return { message }
+    })
+  )
+  ipcMain.handle('git-fetch', () =>
+    gitCall(async () => {
+      const message = await git.fetch(repoRoot())
+      void workspace.refreshGit()
+      return { message }
+    })
+  )
+  ipcMain.handle('git-branches', () => gitCall(() => git.branches(repoRoot())))
+  ipcMain.handle('git-checkout', (_event, branch: string) =>
+    gitCall(async () => {
+      if (typeof branch !== 'string' || !branch || branch.startsWith('-'))
+        throw new Error('Bad branch name')
+      await git.checkout(repoRoot(), branch)
+      void workspace.refreshGit()
+    })
+  )
+  ipcMain.handle('git-create-branch', (_event, name: string) =>
+    gitCall(async () => {
+      if (typeof name !== 'string' || !name.trim() || name.startsWith('-'))
+        throw new Error('Bad branch name')
+      await git.createBranch(repoRoot(), name.trim())
+      void workspace.refreshGit()
+    })
+  )
+  ipcMain.handle('git-remote-info', () => gitCall(() => git.remoteInfo(repoRoot())))
+  ipcMain.handle('git-ignore', (_event, pattern: string) =>
+    gitCall(async () => {
+      if (typeof pattern !== 'string' || !pattern.trim() || pattern.includes('\n'))
+        throw new Error('Bad pattern')
+      await git.ignore(repoRoot(), pattern.trim())
+      void workspace.refreshGit()
+    })
+  )
+  ipcMain.on('show-change-menu', (event, target: ChangeTarget) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const root = workspace.currentRoot
+    if (win && root) showChangeMenu(win, root, target)
+  })
+  ipcMain.on('show-commit-menu', (event, target: CommitTarget) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (win) showCommitMenu(win, target)
+  })
+}
+
 function registerIpc(): void {
+  registerGitIpc()
   ipcMain.handle('save-as', async (event, defaultPath: string, content: string) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     let target: string | undefined

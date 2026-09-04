@@ -108,6 +108,7 @@ export function installMenu(): void {
         { role: 'togglefullscreen' }
       ]
     },
+    { label: 'Git', submenu: commandItems('git') },
     { label: 'Go', submenu: commandItems('go') },
     { role: 'windowMenu' },
     { role: 'help', submenu: commandItems('help') }

@@ -67,8 +67,9 @@ when a release appears. Two things to know before touching these versions:
 
 electron-builder packs `out/`, `resources/`, and production `dependencies`.
 Everything the renderer uses (Monaco, Shiki, react-feather, fuzzysort,
-React) is bundled into `out/renderer` at build time, so those packages live
-in `devDependencies`; only what main requires at runtime (`ignore`,
+React, `@pierre/diffs` for the diff and commit views, about 0.7 MB of the
+main renderer chunk) is bundled into `out/renderer` at build time, so those
+packages live in `devDependencies`; only what main requires at runtime (`ignore`,
 `picomatch`, `@electron-toolkit/utils`, and `prettier`, the biggest at
 about 10 MB) is a dependency. Keep it that way: one misplaced package can
 add 100 MB to `app.asar`. Prettier's `index.cjs` loads its ESM build with a
@@ -141,3 +142,11 @@ because of `sips` and `iconutil`. In development the Dock icon is set from
 - The React Compiler lint forbids calling a state setter synchronously
   inside `useEffect`. Do it in a promise callback or a `setTimeout` (see the
   reveal effect in `FileTree.tsx`) or an event handler.
+- `.sidebar-body[hidden]` and `.sidebar-body.<view>` have the same
+  specificity, so a view's `display: flex` rule written after the hidden
+  rule shows the view underneath whichever one is selected. Each view with
+  its own display rule needs a `.sidebar-body.<view>[hidden]` rule too.
+- Git from a Dock-launched app sees the minimal PATH, so a credential
+  helper installed by Homebrew (`gh`) is not found and pushes fail with an
+  authentication error in the app but not in a terminal. `gitEnv()` in
+  `src/main/git.ts` adds Homebrew's bin directories for that reason.

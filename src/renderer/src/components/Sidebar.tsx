@@ -1,13 +1,13 @@
 import { useMemo, useRef, type Ref } from 'react'
 import type { DirEntry } from '@shared/types'
 import type { SearchMatch } from '@shared/search'
-import { Folder, Search } from 'react-feather'
+import { Folder, GitBranch, Search } from 'react-feather'
 import { FileTree } from './FileTree'
 import { TreeDragSession } from '../lib/treeDrag'
 import { entryRow, handleTreeKey } from '../lib/treeKeys'
 import { SearchView, type ReplaceAllArgs, type SearchViewHandle } from './SearchView'
 
-export type SidebarView = 'explorer' | 'search'
+export type SidebarView = 'explorer' | 'search' | 'changes'
 
 interface Props {
   root: string
@@ -24,10 +24,12 @@ interface Props {
   searchRef: Ref<SearchViewHandle>
   onOpenMatch: (relativePath: string, match: SearchMatch) => void
   onReplaceAll: (args: ReplaceAllArgs) => Promise<void>
+  /** The Changes view, rendered by App, which owns its state. */
+  changes: React.ReactNode
 }
 
-// Two views share the sidebar. Both stay mounted so search state survives
-// switching back to the tree.
+// Three views share the sidebar. All stay mounted so search and history
+// state survive switching back to the tree.
 export function Sidebar({
   root,
   onResize,
@@ -41,7 +43,8 @@ export function Sidebar({
   onMovePath,
   searchRef,
   onOpenMatch,
-  onReplaceAll
+  onReplaceAll,
+  changes
 }: Props): React.JSX.Element {
   const bodyRef = useRef<HTMLDivElement>(null)
   const drag = useMemo(() => new TreeDragSession(), [])
@@ -90,6 +93,15 @@ export function Sidebar({
           onClick={() => onViewChange('search')}
         >
           <Search size={16} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'changes'}
+          title="Changes"
+          onClick={() => onViewChange('changes')}
+        >
+          <GitBranch size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
       </div>
       <div
@@ -145,6 +157,9 @@ export function Sidebar({
           onOpenMatch={onOpenMatch}
           onReplaceAll={onReplaceAll}
         />
+      </div>
+      <div className="sidebar-body changes" hidden={view !== 'changes'}>
+        {changes}
       </div>
     </aside>
   )

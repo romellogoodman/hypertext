@@ -28,12 +28,135 @@ export interface GitEntry {
   status: GitFileStatus
 }
 
+/** One row of the Changes list: always a file, never ignored. */
+export interface GitChange {
+  path: string
+  status: Exclude<GitFileStatus, 'ignored'>
+  /** For a rename, where the file was. */
+  oldPath?: string
+}
+
 export interface GitState {
   repo: boolean
+  /** Branch name, or the short commit id when detached. */
   branch: string | null
+  /** Commit id of HEAD; null before the first commit. */
+  head: string | null
+  detached: boolean
+  /** No commits yet. */
+  unborn: boolean
+  /** The tracked remote branch, e.g. `origin/main`. */
+  upstream: string | null
   ahead: number
   behind: number
+  hasRemote: boolean
+  /** A merge is in progress (MERGE_HEAD exists). */
+  merging: boolean
+  /** Epoch milliseconds of the last fetch, from FETCH_HEAD; null if never. */
+  lastFetchedAt: number | null
+  /** Everything for the tree: changed, untracked (directories collapsed), and ignored paths. */
   entries: GitEntry[]
+  /** Everything for the Changes list: one row per file. */
+  changes: GitChange[]
+}
+
+export interface GitCommit {
+  sha: string
+  shortSha: string
+  summary: string
+  /** The rest of the message, with Co-authored-by trailers removed. */
+  body: string
+  authorName: string
+  authorEmail: string
+  /** Epoch milliseconds. */
+  authorDate: number
+  parents: string[]
+  coAuthors: Array<{ name: string; email: string }>
+  /** Branch and tag names decorating the commit. */
+  refs: string[]
+}
+
+export interface GitLogPage {
+  commits: GitCommit[]
+  /** Commits the upstream does not have yet. */
+  unpushed: string[]
+  hasMore: boolean
+}
+
+export interface GitCommitFile {
+  path: string
+  oldPath?: string
+  status: 'modified' | 'added' | 'deleted' | 'renamed'
+  /** Null for a binary file. */
+  additions: number | null
+  deletions: number | null
+}
+
+export interface GitCommitDetail {
+  commit: GitCommit
+  files: GitCommitFile[]
+  /** Unified patch against the first parent, or null when it was too large to load. */
+  patch: string | null
+}
+
+export type GitDiffKind = 'text' | 'binary' | 'image' | 'too-large'
+
+/** Both sides of one file's diff. A null side means the file does not exist there. */
+export interface GitDiff {
+  kind: GitDiffKind
+  /** The file's current (or final) path, relative to the root. */
+  name: string
+  oldName?: string
+  old: string | null
+  new: string | null
+}
+
+export interface GitBranch {
+  name: string
+  current: boolean
+  upstream: string | null
+  /** Epoch milliseconds of the tip commit. */
+  date: number
+  /** Exists only on a remote; checking it out creates the local branch. */
+  remote: boolean
+}
+
+export interface GitRemoteInfo {
+  /** Web address of the repository, when the remote looks like a code host. */
+  url: string | null
+  host: string | null
+  /** The remote's name, e.g. `origin`; null when there is none. */
+  name: string | null
+}
+
+/** What a git command changed, for the status bar. */
+export interface GitOpResult {
+  message: string
+}
+
+/** A right-clicked row in the Changes list. */
+export interface ChangeTarget {
+  path: string
+  status: GitChange['status']
+  oldPath?: string
+}
+
+export interface ChangeAction {
+  /** For `ignore`, `path` is the .gitignore pattern to add. */
+  action: 'discard' | 'open-file' | 'open-diff' | 'ignore'
+  path: string
+}
+
+/** A right-clicked commit in History. */
+export interface CommitTarget {
+  sha: string
+  isHead: boolean
+  hasRemoteUrl: boolean
+}
+
+export interface CommitAction {
+  action: 'undo' | 'reset' | 'copy-sha' | 'view-online'
+  sha: string
 }
 
 /** Pushed from main whenever the open folder changes underneath the app. */
@@ -197,5 +320,35 @@ export interface HypertextApi {
   onMenuAction(callback: (action: MenuAction) => void): () => void
   /** Subscribe to file index, directory change, and git status updates. */
   onWorkspaceEvent(callback: (event: WorkspaceEvent) => void): () => void
+  /** Ask for a fresh git status now (after a command that changed the repository). */
+  gitRefresh(): void
+  /** HEAD's version and the working copy of one file, relative to the root. */
+  gitWorkingDiff(path: string, oldPath?: string): Promise<GitDiff>
+  /** Commits of the current branch, newest first, `limit` at a time. */
+  gitLog(skip: number, limit: number): Promise<GitLogPage>
+  gitCommitDetail(sha: string): Promise<GitCommitDetail>
+  /** Both sides of a file in a commit, for expanding a patch's context. */
+  gitCommitFile(sha: string, path: string, oldPath?: string): Promise<GitDiff>
+  /** Stage exactly `paths` and commit them. Resolves to the new commit's id. */
+  gitCommit(message: string, paths: string[]): Promise<string>
+  /** Undo the last commit, keeping its changes. Resolves to the message it had. */
+  gitUndoCommit(): Promise<string>
+  /** Move the branch to `sha`, keeping later changes as working changes. Confirms first. */
+  gitResetToCommit(sha: string): Promise<boolean>
+  /** Confirms, then throws away the listed changes. Untracked files go to the Trash. */
+  gitDiscard(changes: GitChange[]): Promise<boolean>
+  gitPush(): Promise<GitOpResult>
+  gitPull(): Promise<GitOpResult>
+  gitFetch(): Promise<GitOpResult>
+  gitBranches(): Promise<GitBranch[]>
+  gitCheckout(branch: string): Promise<void>
+  gitCreateBranch(name: string): Promise<void>
+  gitRemoteInfo(): Promise<GitRemoteInfo>
+  /** Append a line to the root's .gitignore. */
+  gitIgnore(pattern: string): Promise<void>
+  showChangeMenu(target: ChangeTarget): void
+  onChangeAction(callback: (action: ChangeAction) => void): () => void
+  showCommitMenu(target: CommitTarget): void
+  onCommitAction(callback: (action: CommitAction) => void): () => void
   platform: NodeJS.Platform
 }

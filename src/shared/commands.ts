@@ -34,8 +34,20 @@ export type CommandId =
   | 'keyboard-shortcuts'
   | 'install-cli'
   | 'open-settings'
+  | 'show-changes'
+  | 'show-history'
+  | 'diff-active-file'
+  | 'git-commit'
+  | 'git-push'
+  | 'git-pull'
+  | 'git-fetch'
+  | 'switch-branch'
+  | 'new-branch'
+  | 'undo-commit'
+  | 'open-on-github'
+  | 'create-pull-request'
 
-export type MenuName = 'file' | 'edit' | 'view' | 'go' | 'help'
+export type MenuName = 'file' | 'edit' | 'view' | 'git' | 'go' | 'help'
 
 export interface Command {
   id: CommandId
@@ -182,6 +194,51 @@ export const COMMANDS: readonly Command[] = [
     menu: 'view',
     group: 5
   },
+  // Control+Shift+G is VS Code's Source Control key. Like Ctrl+R it is a
+  // Control-only accelerator, which macOS never delivers to the menu, so
+  // App.tsx also catches it on keydown.
+  {
+    id: 'show-changes',
+    label: 'Changes',
+    accelerator: 'Ctrl+Shift+G',
+    menu: 'git',
+    group: 1
+  },
+  { id: 'show-history', label: 'History', menu: 'git', group: 1 },
+  {
+    id: 'diff-active-file',
+    label: 'Show Changes for Active File',
+    accelerator: 'Alt+CmdOrCtrl+D',
+    menu: 'git',
+    group: 1
+  },
+  { id: 'git-commit', label: 'Commit…', menu: 'git', group: 2 },
+  { id: 'undo-commit', label: 'Undo Last Commit', menu: 'git', group: 2 },
+  { id: 'git-push', label: 'Push', accelerator: 'Alt+CmdOrCtrl+P', menu: 'git', group: 3 },
+  { id: 'git-pull', label: 'Pull', accelerator: 'Alt+CmdOrCtrl+L', menu: 'git', group: 3 },
+  { id: 'git-fetch', label: 'Fetch', menu: 'git', group: 3 },
+  {
+    id: 'switch-branch',
+    label: 'Switch Branch…',
+    accelerator: 'CmdOrCtrl+Shift+B',
+    menu: 'git',
+    group: 4
+  },
+  {
+    id: 'new-branch',
+    label: 'New Branch…',
+    accelerator: 'Shift+CmdOrCtrl+N',
+    menu: 'git',
+    group: 4
+  },
+  {
+    id: 'open-on-github',
+    label: 'Open on GitHub',
+    accelerator: 'Alt+CmdOrCtrl+G',
+    menu: 'git',
+    group: 5
+  },
+  { id: 'create-pull-request', label: 'Create Pull Request…', menu: 'git', group: 5 },
   { id: 'quick-open', label: 'Go to File…', accelerator: 'CmdOrCtrl+P', menu: 'go', group: 1 },
   {
     id: 'command-palette',

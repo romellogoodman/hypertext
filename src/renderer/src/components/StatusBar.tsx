@@ -17,6 +17,7 @@ interface Props {
   themeId: string
   themes: ThemeInfo[]
   onThemeChange: (id: string) => void
+  onSwitchBranch: () => void
 }
 
 export function StatusBar({
@@ -30,7 +31,8 @@ export function StatusBar({
   notice,
   themeId,
   themes,
-  onThemeChange
+  onThemeChange,
+  onSwitchBranch
 }: Props): React.JSX.Element {
   const git = useGit()
   const dark = themes.filter((theme) => theme.type === 'dark')
@@ -38,12 +40,18 @@ export function StatusBar({
   return (
     <footer className="statusbar">
       {git.repo && git.branch && (
-        <span className="branch" title="Git branch">
+        <button
+          type="button"
+          className="statusbar-item branch"
+          title={git.detached ? 'Detached HEAD. Switch branch' : 'Switch branch (⇧⌘B)'}
+          onClick={onSwitchBranch}
+        >
           <GitBranch size={12} strokeWidth={2} aria-hidden="true" />
           {git.branch}
+          {git.merging && <span className="ab">merging</span>}
           {git.ahead > 0 && <span className="ab">↑{git.ahead}</span>}
           {git.behind > 0 && <span className="ab">↓{git.behind}</span>}
-        </span>
+        </button>
       )}
       <span className={`path${notice ? ' notice' : ''}`} title={notice ?? activePath ?? undefined}>
         {notice ??
@@ -60,7 +68,7 @@ export function StatusBar({
         {indent && (
           <button
             type="button"
-            className="statusbar-item"
+            className="statusbar-item indent"
             title="Change indentation"
             onClick={() => window.api.showIndentMenu(indent)}
           >

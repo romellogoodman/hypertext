@@ -3,7 +3,9 @@
 A small Electron text editor in the shape of VS Code's core: open a folder,
 browse it in the sidebar, edit in Monaco with real TextMate highlighting and
 Shiki's bundled themes, with tabs and split panes, a Cmd+P command bar,
-search across files, and git status in the tree. Prettier formats a file on
+search across files, and git status in the tree. A Changes view in the
+sidebar commits, pushes, pulls, switches branches, and shows history, with
+read-only diffs rendered by `@pierre/diffs`. Prettier formats a file on
 `⇧⌥F` or, if asked, on save. Images and PDFs open in a viewer, and Markdown
 has a preview. No extensions; the only settings are one
 JSON file with a small form over it (`Cmd+,`).
@@ -45,6 +47,9 @@ Read the relevant doc before working in an area:
 - `agent_docs/building_and_running.md`: commands, packaging, CI, gotchas hit.
 - `agent_docs/borrowed.md`: what the sidebar tree took from `@pierre/trees`,
   what it left, and how to clone that repo for more.
+- `agent_docs/borrowed-github-desktop.md`: the git rules and flows taken
+  from GitHub Desktop's source, what was left (partial commits, stash), and
+  the git quirks `src/main/git.ts` honors.
 - `agent_docs/testing.md`: how the app is driven under Playwright, the
   automation hooks, and how to write a probe for something new.
 

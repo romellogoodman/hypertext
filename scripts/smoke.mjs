@@ -30,8 +30,11 @@ function copyFixture(source) {
   try {
     const git = (...args) => execFileSync('git', args, { cwd: target, stdio: 'ignore' })
     git('init', '-q', '-b', 'main')
+    // A local identity, so the app's own commits work on a machine (CI) with no global one.
+    git('config', 'user.name', 'smoke')
+    git('config', 'user.email', 'smoke@example.com')
     git('add', '-A')
-    git('-c', 'user.name=smoke', '-c', 'user.email=smoke@example.com', 'commit', '-qm', 'fixture')
+    git('commit', '-qm', 'fixture')
   } catch {
     console.log('     (git not available; skipping repo setup)')
   }
@@ -445,7 +448,7 @@ try {
     await expandNode('src')
     await clickNode('index.ts')
     await page.waitForFunction(
-      () => document.querySelector('.statusbar-item')?.textContent === 'Spaces: 2',
+      () => document.querySelector('.statusbar-item.indent')?.textContent === 'Spaces: 2',
       null,
       { timeout: 10_000 }
     )
@@ -453,7 +456,7 @@ try {
       BrowserWindow.getAllWindows()[0].webContents.send('indent-action', 'spaces-4')
     })
     await page.waitForFunction(
-      () => document.querySelector('.statusbar-item')?.textContent === 'Spaces: 4',
+      () => document.querySelector('.statusbar-item.indent')?.textContent === 'Spaces: 4',
       null,
       { timeout: 5_000 }
     )
@@ -781,6 +784,93 @@ try {
     await src.locator('.git-dot').waitFor({ timeout: 15_000 })
     const title = await src.locator('.git-dot').getAttribute('title')
     if (title !== 'Contains changes') throw new Error(`dot title: ${title}`)
+  })
+
+  const hasRepo = fs.existsSync(path.join(folder, '.git'))
+  const gitOut = (...args) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' }).trim()
+  const changeRow = (name) =>
+    page.locator('.change-row', {
+      has: page.locator('.change-name', { hasText: new RegExp(`^${name.replace('.', '\\.')}$`) })
+    })
+
+  await step('lists working changes in the Changes view and opens a diff tab', async () => {
+    if (!hasRepo) return
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('show-changes').click()
+    )
+    await page.waitForSelector('.changes-view', { timeout: 10_000 })
+    await changeRow('smoke-edit.txt').waitFor({ timeout: 10_000 })
+    const modified = changeRow('styles.css')
+    await modified.waitFor({ timeout: 10_000 })
+    const letter = await modified.locator('.git-letter').textContent()
+    if (letter !== 'M') throw new Error(`styles.css letter is ${letter}`)
+    await modified.locator('.change-open').click()
+    // The diff renders into a shadow root; a line inside it means it drew.
+    await page.waitForFunction(
+      () => {
+        const host = document.querySelector('.diff-file')
+        return (host?.shadowRoot?.querySelectorAll('[data-line]').length ?? 0) > 0
+      },
+      null,
+      { timeout: 15_000 }
+    )
+    const tab = await page.locator('.tab.active .tab-name').textContent()
+    if (tab !== 'styles.css (changes)') throw new Error(`active tab is ${tab}`)
+    const language = await page.locator('.statusbar .language').textContent()
+    if (language !== 'Diff') throw new Error(`language is ${language}`)
+    await shot('04c-changes')
+  })
+
+  await step('commits the checked files, then undoes the commit', async () => {
+    if (!hasRepo) return
+    await page.fill('.commit-summary-input', 'Smoke commit')
+    await page.click('.commit-button')
+    await page.waitForSelector('.undo-bar', { timeout: 15_000 })
+    const subject = gitOut('log', '-1', '--format=%s')
+    if (subject !== 'Smoke commit') throw new Error(`last commit is ${subject}`)
+    await page.waitForFunction(
+      () => document.querySelectorAll('.change-row').length === 0,
+      null,
+      { timeout: 10_000 }
+    )
+    await shot('04d-committed')
+    await page.click('.undo-bar button')
+    await page.waitForFunction(
+      () => document.querySelector('.commit-summary-input')?.value === 'Smoke commit',
+      null,
+      { timeout: 10_000 }
+    )
+    await changeRow('smoke-edit.txt').waitFor({ timeout: 10_000 })
+    if (gitOut('log', '-1', '--format=%s') === 'Smoke commit') throw new Error('undo left the commit')
+    await page.fill('.commit-summary-input', '')
+  })
+
+  await step('lists history and opens a commit page', async () => {
+    if (!hasRepo) return
+    await page.locator('.changes-tabs button', { hasText: 'History' }).click()
+    const row = page.locator('.commit-row', { hasText: 'fixture' })
+    await row.waitFor({ timeout: 10_000 })
+    await row.click()
+    await page.waitForSelector('.commit-view .commit-title', { timeout: 10_000 })
+    await page.waitForFunction(
+      () => document.querySelectorAll('.commit-file').length > 0,
+      null,
+      { timeout: 10_000 }
+    )
+    const title = await page.locator('.commit-title').textContent()
+    if (title !== 'fixture') throw new Error(`commit title is ${title}`)
+    await shot('04e-commit')
+    // Leave the tabs and the sidebar as the steps after this expect them.
+    for (const name of [/^fixture$/, /^styles\.css \(changes\)$/]) {
+      await page.locator('.tab-name', { hasText: name }).click()
+      await app.evaluate(({ Menu }) =>
+        Menu.getApplicationMenu().getMenuItemById('close-tab').click()
+      )
+    }
+    await page.locator('.changes-tabs button', { hasText: 'Changes' }).click()
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('show-explorer').click()
+    )
   })
 
   await step('opens a file from Go to File', async () => {

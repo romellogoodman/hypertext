@@ -50,12 +50,19 @@ starts the workspace, which pushes `workspace-event` messages
   file (an atomic save), means contents changed.
 - `files-changed`: absolute paths whose contents changed or that vanished,
   for the open-buffer reload described below.
-- `git`: branch, ahead/behind, and every changed, untracked, or ignored path
-  from one `git status --porcelain=v2` call (see `gitStatus` in
-  `src/main/workspace.ts` for the flags; `--ignored=matching` is about ten
-  times cheaper than `--ignored` on large repos). Refreshed after fs events
-  and on window focus, skipped when nothing under `.git` changed since.
+- `git`: the branch, HEAD, upstream, ahead/behind, whether a merge is in
+  progress, when the last fetch was, every changed, untracked, or ignored
+  path for the tree (`entries`), and one row per changed file for the
+  Changes list (`changes`), all from one `git status --porcelain=v2` call
+  (`status` in `src/main/git.ts`; `--ignored=matching` is about ten times
+  cheaper than `--ignored` on large repos; untracked directories stay
+  collapsed for the tree and are expanded with `ls-files` for the list).
+  Refreshed after fs events, after every git command the app runs, and on
+  window focus, skipped when nothing under `.git` changed since.
   `repo: false` when git is missing or the root is not a repo's top level.
+  While a repo with a remote is open, main also runs `git fetch --prune`
+  every ten minutes and on focus when the last one is older than five, so
+  the counts stay honest; it never prompts and a failure is logged once.
 
 The renderer compares each event's `root` against a ref (not React state) so
 events that arrive before the re-render are still attributed correctly.
@@ -305,6 +312,77 @@ close, and hot exit leave it alone because it is never dirty.
   set of tabs in preview lives in `App.tsx` (`previewPaths`) and is not
   persisted.
 
+## Git
+
+The Changes view (the sidebar's third icon, `Ctrl+Shift+G`) replaces
+GitHub Desktop for the daily loop: see what changed, read a diff, commit,
+push or pull, switch branches, look back through history. Git itself runs
+only in main, in `src/main/git.ts`; the renderer asks through the `git*`
+methods of `HypertextApi`. Where the rules came from is in
+`borrowed-github-desktop.md`.
+
+- **The runner.** `run()` spawns `git` with `GIT_TERMINAL_PROMPT=0`,
+  `TERM=dumb`, and Homebrew's bin on the path (so `gh auth git-credential`
+  works from a Dock launch), reads stdout as bytes, and treats the exit codes
+  each call names as success. A failure becomes one sentence for the status
+  bar through a table of stderr regexes (`FAILURES`); anything unmatched
+  shows git's own last lines. Handlers in `registerGitIpc()` check every
+  path with `insideRoot`, every commit id with a regex, and rethrow as plain
+  `Error`s so the sentence survives Electron's serialization.
+- **The hidden index.** The list shows every change against HEAD with a
+  checkbox, all checked by default. Commit unstages everything, stages
+  exactly the checked paths (both sides of a rename), and commits with the
+  message on stdin. Anything staged by hand in a terminal simply appears as
+  a change. Unchecked rows survive status refreshes (`excluded` in
+  `App.tsx`) and are forgotten when the row goes away.
+- **Diff tabs** are the virtual path `diff:<root-relative path>` and render
+  `components/DiffView.tsx`: HEAD's blob (`git show HEAD:path`, the old path
+  for a rename) against the working copy, drawn read-only by
+  `@pierre/diffs` (`MultiFileDiff`, split or unified per the `diffStyle`
+  setting, the editor's font and theme). When the file has an open buffer
+  the right side is the buffer, debounced, so the diff follows unsaved
+  edits; otherwise it is the disk, re-read when the watcher bumps the file
+  or HEAD moves. Enter or the header button opens the file, and Show
+  Changes for Active File (`⌥⌘D`) flips between a file and its diff. Images
+  show before and after through the viewer scheme with `?rev=HEAD`; binary
+  files and sides over 4 MB get a placeholder instead of a render.
+- **Commit pages** are `commit:<sha>/<summary>` (the summary only labels the
+  tab) and render `components/CommitView.tsx`: the message with co-author
+  trailers stripped, author, date, id, refs, a file list with counts from one
+  `git log --raw --numstat` call, and every file's diff on one scrolling
+  `CodeView`, parsed from one `git log --patch` call against the first
+  parent. Unchanged context loads per file only when a hunk is expanded
+  (`loadDiffFiles` asks main for both blobs). A patch over 4 MB shows the
+  file list only.
+- **History** loads 100 commits at a time (`git log` with `%x00` fields and
+  `-z`) and the next page when the list is within a few rows of the bottom;
+  commits in `@{upstream}..HEAD` get an arrow. It reloads when HEAD, the
+  upstream, or the ahead count changes.
+- **Sync** is one button whose action follows the branch: publish (push with
+  `--set-upstream`) when there is no upstream, pull when behind, push when
+  ahead, fetch otherwise, and nothing without a remote. Pull adds `--ff` only
+  when the user has no `pull.ff`. The status bar shows what ran and what it
+  did; the button shows "Last fetched" from `FETCH_HEAD`'s mtime.
+- **Undo** is a mixed reset to the parent (deleting the ref for a root
+  commit) and puts the message back in the box; the bar shows while HEAD is
+  still the commit made here. Reset to This Commit (history's context menu)
+  is the same reset to an older commit, confirmed first. Discard unstages
+  the paths, restores the tracked ones from the index, and moves the rest to
+  the Trash, confirmed first; conflicted files take HEAD's side.
+- **Branches** come from `for-each-ref` over heads and remotes (a
+  remote-only name becomes a row that creates the tracking branch) and show
+  in the command bar's `@` mode (`⇧⌘B`), current first, newest first after
+  that. Typing a name no branch has offers to create it from the current
+  one; `check-ref-format` validates it.
+- **Open on GitHub** and Create Pull Request parse the `origin` URL
+  (https, ssh, scp-like, git) into a web address and open it in the browser;
+  GitLab hosts get their own commit and merge request paths.
+- **Menus.** Every git command lives in the Git menu of
+  `src/shared/commands.ts`. Rows in the Changes list and commits in History
+  have native context menus (`showChangeMenu`, `showCommitMenu` in
+  `src/main/contextMenu.ts`); choices that need tabs or git come back as
+  `change-action` and `commit-action`.
+
 ## Security boundary
 
 `src/main/fs.ts` keeps a single `root` and rejects any path outside it,
@@ -313,8 +391,10 @@ set only by the `open-folder` handler. Every read or write the
 renderer can request goes through `assertInsideRoot` there (including
 `replace-in-files`, which checks each path before `src/main/search.ts`
 rewrites it). The workspace and search modules read on their own, but only
-below the root they were opened with. Adding a file operation means adding
-it to `fs.ts` first, then to `HypertextApi`.
+below the root they were opened with. Git handlers take root-relative paths
+and check each one the same way before git sees it, and the viewer scheme's
+`?rev=` serves a blob only for a file inside the root. Adding a file
+operation means adding it to `fs.ts` first, then to `HypertextApi`.
 
 Files over 20 MB and files with a null byte in the first 8 KB are refused
 with an error; the renderer shows the message in the status bar. Images and
@@ -413,7 +493,7 @@ placeholder, and becomes the live input when opened. Below it the sidebar and th
 rounded corners and a gap, on a window background (`--bg-app`) computed from
 the theme's darkest chrome color. The editor panel clips to its rounded
 corners, so Monaco runs with `fixedOverflowWidgets` to keep hover and suggest
-widgets from being cut off. The sidebar has two views behind a two-icon
-switch, Explorer and Search, both kept mounted. The status bar is flush along
-the bottom. `⌘B` removes the sidebar column entirely (`.sidebar-hidden` on
+widgets from being cut off. The sidebar has three views behind a three-icon
+switch, Explorer, Search, and Changes, all kept mounted. The status bar is
+flush along the bottom. `⌘B` removes the sidebar column entirely (`.sidebar-hidden` on
 the app root). All icons are Feather, via `react-feather`.
