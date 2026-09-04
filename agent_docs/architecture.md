@@ -67,7 +67,12 @@ accelerator, and menu. `src/main/menu.ts` builds the File, View, Go, and Help
 menus from that list, so the shortcuts are OS accelerators. `App.tsx`'s
 `runCommand` is the single switch that acts on a command id, whether it came
 from a menu or the `>` palette. The only shortcut outside the list is
-Cmd/Ctrl+1..9 for tabs, a window keydown listener in `App.tsx`. Monaco sees
+Cmd/Ctrl+1..9 for tabs, a window keydown listener in `App.tsx`. That
+listener also dispatches two listed commands itself, with `preventDefault`
+so the menu does not fire them twice: Cmd/Ctrl+B, which Chromium's edit
+surface reports as handled ("bold"), and Ctrl+R, the one Control-only
+accelerator, which on macOS never reached the menu from anywhere in the
+window even though the page sees the keydown untouched. Monaco sees
 every key before the menu does, so an accelerator it binds never reaches a
 command while the editor has focus; that is why Focus Group is Ctrl+Cmd+Arrow
 and not Cmd+Alt+Arrow (Add Cursor Above/Below). Menu clicks send a

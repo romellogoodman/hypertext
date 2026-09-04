@@ -1425,17 +1425,25 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => window.api.onMenuAction(runCommand), [runCommand])
 
-  // Cmd/Ctrl+B is handled here as well as by the menu. Inside Monaco's edit
-  // surface Chromium treats it as the "bold" editing command and reports the
-  // key as handled, and the menu only sees keys the page leaves unhandled,
-  // so the accelerator never fired while typing. Handling it in the page
-  // (with preventDefault) also keeps the menu from firing a second time.
+  // Cmd/Ctrl+B and Ctrl+R are handled here as well as by the menu, because
+  // the menu only sees keys the page leaves unhandled. Inside Monaco's edit
+  // surface Chromium treats Cmd+B as the "bold" editing command and reports
+  // it handled, so that accelerator never fired while typing. Ctrl+R is the
+  // one Control-only accelerator, and on macOS it never reached the menu
+  // from anywhere in the window even though the page sees the keydown with
+  // nothing preventing it. Handling both here (with preventDefault) also
+  // keeps the menu from firing a second time.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (!hasPrimaryModifier(event) || event.shiftKey || event.altKey) return
-      if (event.key.toLowerCase() !== 'b') return
-      event.preventDefault()
-      runCommand('toggle-sidebar')
+      if (event.shiftKey || event.altKey) return
+      const key = event.key.toLowerCase()
+      if (hasPrimaryModifier(event) && key === 'b') {
+        event.preventDefault()
+        runCommand('toggle-sidebar')
+      } else if (event.ctrlKey && !event.metaKey && key === 'r') {
+        event.preventDefault()
+        runCommand('recent-folders')
+      }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
