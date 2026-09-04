@@ -28,7 +28,8 @@
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
     "ignore": "^7.0.8",
-    "picomatch": "^4.0.7"
+    "picomatch": "^4.0.7",
+    "prettier": "^3.7.4"
   },
   "devDependencies": {
     "@electron-toolkit/eslint-config-prettier": "^3.0.0",
@@ -52,7 +53,6 @@
     "marked": "^18.0.11",
     "monaco-editor": "^0.56.0",
     "playwright-core": "^1.62.1",
-    "prettier": "^3.7.4",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
     "react-feather": "^2.0.10",

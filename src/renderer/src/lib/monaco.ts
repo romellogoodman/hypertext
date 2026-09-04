@@ -214,7 +214,34 @@ for (const defaults of [
   monaco.typescript.javascriptDefaults
 ]) {
   defaults.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: false })
+  defaults.setModeConfiguration({
+    ...defaults.modeConfiguration,
+    documentRangeFormattingEdits: false
+  })
 }
+
+// Prettier (lib/format.ts) is the formatter. Monaco's JSON, CSS, HTML, and
+// TypeScript services register their own when a language first loads, and
+// the newest registration wins in Monaco's picker, so theirs go off here.
+for (const defaults of [monaco.json.jsonDefaults]) {
+  defaults.setModeConfiguration({
+    ...defaults.modeConfiguration,
+    documentFormattingEdits: false,
+    documentRangeFormattingEdits: false
+  })
+}
+for (const defaults of [monaco.css.cssDefaults, monaco.css.scssDefaults, monaco.css.lessDefaults]) {
+  defaults.setModeConfiguration({
+    ...defaults.modeConfiguration,
+    documentFormattingEdits: false,
+    documentRangeFormattingEdits: false
+  })
+}
+monaco.html.htmlDefaults.setModeConfiguration({
+  ...monaco.html.htmlDefaults.modeConfiguration,
+  documentFormattingEdits: false,
+  documentRangeFormattingEdits: false
+})
 
 {
   const monacoIds = new Set(monaco.languages.getLanguages().map((language) => language.id))

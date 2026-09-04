@@ -56,6 +56,7 @@ const api: HypertextApi = {
   openFileDialog: () => ipcRenderer.invoke('open-file-dialog'),
   getSettings: () => ipcRenderer.invoke('get-settings'),
   updateSettings: (patch) => ipcRenderer.invoke('update-settings', patch),
+  formatText: (request) => ipcRenderer.invoke('format-text', request),
   getSettingsPath: () => ipcRenderer.invoke('get-settings-path'),
   showIndentMenu: (current) => ipcRenderer.send('show-indent-menu', current),
   onIndentAction: (callback) => {

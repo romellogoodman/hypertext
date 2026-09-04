@@ -590,6 +590,69 @@ try {
     await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
   })
 
+  await step('formats with Format Document and on save, and says when it cannot', async () => {
+    // A fresh file, so the fixture's other files keep the text later steps
+    // look for. The fixture has no .prettierrc, so Prettier's defaults apply.
+    const file = path.join(folder, 'format-me.ts')
+    fs.writeFileSync(file, 'const  a={b:1,\n  c:2}\n')
+    await clickNode('format-me.ts')
+    await page.locator('.editor-group.active .monaco-editor .view-lines').click()
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('format-document').click()
+    )
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('.editor-group.active .view-lines')
+          ?.textContent?.replace(/\u00a0/g, ' ')
+          .includes('const a = { b: 1, c: 2 };'),
+      null,
+      { timeout: 10_000 }
+    )
+    await shot('03f-format-document')
+
+    // Format on save: the setting, an unformatted edit, Cmd+S, disk.
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('open-settings').click()
+    )
+    await page.waitForSelector('.settings-view', { timeout: 5_000 })
+    await page.locator('input[name="formatOnSave"]').check()
+    await page.waitForTimeout(400)
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
+    await clickNode('format-me.ts')
+    await page.locator('.editor-group.active .monaco-editor .view-lines').click()
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+End' : 'Control+End')
+    await page.keyboard.type('\nlet   d=3')
+    await page.waitForSelector('.tab.active.dirty', { timeout: 5_000 })
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('save').click())
+    await page.waitForFunction(() => !document.querySelector('.tab.active.dirty'), null, {
+      timeout: 10_000
+    })
+    const onDisk = fs.readFileSync(file, 'utf8')
+    if (!onDisk.includes('let d = 3;')) throw new Error(`format on save wrote:\n${onDisk}`)
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('open-settings').click()
+    )
+    await page.waitForSelector('.settings-view', { timeout: 5_000 })
+    await page.locator('input[name="formatOnSave"]').uncheck()
+    await page.waitForTimeout(400)
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
+
+    // A file Prettier has no parser for says so instead of doing nothing.
+    await clickNode('script.py')
+    await page.locator('.editor-group.active .monaco-editor .view-lines').click()
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('format-document').click()
+    )
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.statusbar .notice')?.textContent === 'No formatter for script.py',
+      null,
+      { timeout: 5_000 }
+    )
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
+  })
+
   await step('creates an untitled file with New File and saves it with a name', async () => {
     await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu().getMenuItemById('new-untitled').click()

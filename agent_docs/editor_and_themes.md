@@ -21,7 +21,10 @@ failed to resolve import".
 In 0.56 the TypeScript service defaults are exported at the top level:
 `monaco.typescript.typescriptDefaults`, not `monaco.languages.typescript`.
 Semantic validation is switched off there because there is no project to
-resolve imports against; syntax errors still show.
+resolve imports against; syntax errors still show. The same block turns off
+Monaco's own document formatters (TypeScript, and the JSON, CSS, and HTML
+services) because Prettier is the formatter; see "Formatting" in
+`architecture.md`.
 
 ## Highlighting comes from Shiki, not Monaco
 

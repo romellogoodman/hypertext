@@ -3,8 +3,9 @@
 A small Electron text editor in the shape of VS Code's core: open a folder,
 browse it in the sidebar, edit in Monaco with real TextMate highlighting and
 Shiki's bundled themes, with tabs and split panes, a Cmd+P command bar,
-search across files, and git status in the tree. Images and PDFs open in a
-viewer, and Markdown has a preview. No extensions; the only settings are one
+search across files, and git status in the tree. Prettier formats a file on
+`⇧⌥F` or, if asked, on save. Images and PDFs open in a viewer, and Markdown
+has a preview. No extensions; the only settings are one
 JSON file with a small form over it (`Cmd+,`).
 
 ## Why it looks like this

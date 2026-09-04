@@ -13,6 +13,7 @@ import {
 import { applyChromeTheme } from './lib/chrome'
 import fuzzysort from 'fuzzysort'
 import { BufferStore, applyMinimalEdit } from './lib/buffers'
+import { canFormat, requestFormat, setFormatReporter } from './lib/format'
 import { loadSetting, saveSetting } from './lib/storage'
 import {
   SETTINGS_PATH,
@@ -842,11 +843,44 @@ export default function App(): React.JSX.Element {
     if (edits.length) model.pushEditOperations([], edits, () => null)
   }, [])
 
-  // Save one file buffer (not untitled). Shared by Cmd+S and autosave.
+  // Format Document: Monaco's own action when a group shows the file, so its
+  // minimal edits keep the cursor put; the provider directly otherwise. The
+  // provider reports skips and syntax errors through the status bar itself,
+  // so a failed format never blocks a save.
+  const formatDocument = useCallback(async (path: string) => {
+    const model = buffers.get(path)
+    if (!model || path === SETTINGS_PATH) return
+    if (!canFormat(model)) {
+      setNotice(`No formatter for ${displayName(path)}`)
+      return
+    }
+    const editor = [...editorsRef.current.values()].find(
+      (candidate) => candidate.getModel() === model
+    )
+    if (editor) {
+      await editor.getAction('editor.action.formatDocument')?.run()
+      return
+    }
+    try {
+      const version = model.getVersionId()
+      const outcome = await requestFormat(model, model.getOptions())
+      if ('formatted' in outcome && model.getVersionId() === version) {
+        applyMinimalEdit(model, model.getValue(), outcome.formatted)
+      }
+    } catch (error) {
+      setNotice(`Format failed: ${errorMessage(error)}`)
+    }
+  }, [])
+
+  useEffect(() => setFormatReporter(setNotice), [])
+
+  // Save one file buffer (not untitled). Shared by Cmd+S and autosave; only
+  // Cmd+S formats, so autosave never rewrites a file you are still typing in.
   const savePath = useCallback(
-    async (path: string, quiet = false) => {
+    async (path: string, { quiet = false, format = false } = {}) => {
       const model = buffers.get(path)
       if (!model || isVirtual(path)) return
+      if (format && settingsRef.current.formatOnSave && canFormat(model)) await formatDocument(path)
       applySaveTransforms(model)
       try {
         const text = model.getValue()
@@ -863,7 +897,7 @@ export default function App(): React.JSX.Element {
         setNotice(`Save failed: ${errorMessage(error)}`)
       }
     },
-    [applySaveTransforms]
+    [applySaveTransforms, formatDocument]
   )
 
   const saveActive = useCallback(async () => {
@@ -885,7 +919,7 @@ export default function App(): React.JSX.Element {
         return
       }
     }
-    await savePath(activePath)
+    await savePath(activePath, { format: true })
   }, [activePath, saveAs, savePath])
 
   // Autosave: after the configured quiet period, save dirty file buffers
@@ -901,7 +935,8 @@ export default function App(): React.JSX.Element {
           path,
           window.setTimeout(() => {
             timers.delete(path)
-            if (buffers.isDirty(path) && !buffers.hasConflict(path)) void savePath(path, true)
+            if (buffers.isDirty(path) && !buffers.hasConflict(path))
+              void savePath(path, { quiet: true })
           }, settings.autosaveDelay)
         )
       }
@@ -917,7 +952,7 @@ export default function App(): React.JSX.Element {
   const saveAllDirty = useCallback(() => {
     for (const path of buffers.dirtyPaths()) {
       if (isVirtual(path) || buffers.hasConflict(path)) continue
-      void savePath(path, true)
+      void savePath(path, { quiet: true })
     }
   }, [savePath])
 
@@ -1263,6 +1298,9 @@ export default function App(): React.JSX.Element {
         case 'save':
           void saveActive()
           break
+        case 'format-document':
+          if (activePath) void formatDocument(activePath)
+          break
         case 'refresh':
           void refresh()
           break
@@ -1366,6 +1404,7 @@ export default function App(): React.JSX.Element {
       openFolder,
       saveActive,
       saveAs,
+      formatDocument,
       newUntitled,
       refresh,
       closeTab,

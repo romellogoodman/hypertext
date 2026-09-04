@@ -44,9 +44,12 @@ java`), the folders above the open file open on their own, and you can
   status bar recolor themselves from the theme's workbench colors.
 - Unsaved files show a dot in the tree and the status bar. Closing with
   unsaved changes asks first.
+- **Format Document** (`⇧⌥F`) runs Prettier, honoring the project's
+  `.prettierrc`, `.editorconfig`, and `.prettierignore`. Turn on "Format on
+  save" in Settings to run it on `⌘S` too; autosave never formats.
 - **Settings** (`⌘,`) open as a tab: font size and family, word wrap and
   the column it wraps at, minimap, tab size and spaces vs tabs (with detection from the file), trim
-  trailing whitespace and add a final newline on save, autosave after a
+  trailing whitespace and add a final newline on save, format on save, autosave after a
   delay, and save when focus leaves the editor. They live in one `settings.json` you can also edit by hand.
 - **Hot exit**: quit with unsaved changes and they are back on the next
   launch, untitled buffers included. Quitting never asks; closing a tab
@@ -65,6 +68,7 @@ java`), the folders above the open file open on their own, and you can
 | Open one file from anywhere | `⇧⌘O`                                                                                                             |
 | New file                    | `⌘N`. It stays in memory until `⌘S` asks where to save it                                                         |
 | Save, Save As               | `⌘S`, `⇧⌘S`                                                                                                       |
+| Format the file             | `⇧⌥F`, or Edit > Format Document                                                                                  |
 | Settings                    | `⌘,`, or File > Settings…                                                                                         |
 | Quit with unsaved work      | `⌘Q`. Unsaved buffers come back on the next launch                                                                |
 | Change indentation          | Click `Spaces: 2` (or `Tab Size: 4`) in the status bar                                                            |

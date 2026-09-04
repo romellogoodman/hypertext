@@ -139,8 +139,8 @@ a hand-edited file cannot break the editor. The renderer keeps a copy in
 in `changeSettings`, and applies it in three places: `EditorPane.tsx`
 (font, wrap and its column, minimap via `updateOptions`), `buffers.open` (per-model tab
 size and `insertSpaces`, then `detectIndentation` when enabled), and
-`savePath` (trim trailing whitespace and final newline as undoable edits
-before the write). Autosave is an effect in `App.tsx` that subscribes to the
+`savePath` (Prettier on `⌘S` when `formatOnSave` is set, then trim trailing
+whitespace and final newline, all as undoable edits before the write). Autosave is an effect in `App.tsx` that subscribes to the
 buffer store and saves each dirty, conflict-free file buffer after
 `autosaveDelay` ms of quiet; untitled buffers are never autosaved.
 `autosaveOnFocusChange` saves every dirty file buffer on window blur, on
@@ -161,6 +161,37 @@ The status bar shows the active model's indentation and clicking it calls
 the model (`updateOptions`, Monaco's convert actions, or
 `detectIndentation`). `onDidChangeOptions` on the active model bumps a
 counter so the label re-renders.
+
+## Formatting
+
+Format Document (`⇧⌥F`, the Edit menu, the palette, and Monaco's right-click
+menu) and the `formatOnSave` setting both run Prettier. It ships in the app
+as a runtime dependency and runs in main (`src/main/format.ts`) because
+config resolution reads the disk: `.prettierrc` in any of its forms,
+`.editorconfig`, and the open folder's `.prettierignore` apply, re-read on
+every call so an edit to them counts at once; the editor's tab size and
+spaces setting are the fallback when a project has no config. The
+`format-text` handler checks the path with `insideRoot` like a file read;
+an untitled buffer sends `path: null` and a name whose extension picks the
+parser. The result says `skipped: 'ignored' | 'unsupported'` instead of
+silently returning the text, and a syntax error rejects with Prettier's
+first line only (the code frame does not fit the status bar).
+
+`src/renderer/src/lib/format.ts` registers one Monaco document formatting
+provider for the language ids Prettier has a parser for, which is what puts
+Format Document in Monaco's context menu and lets Monaco's own action (it
+binds `⇧⌥F` itself, ahead of the menu) apply the result as minimal edits, so
+the cursor stays put and undo is one step. `lib/monaco.ts` switches off
+Monaco's built-in JSON, CSS, HTML, and TypeScript formatters: Monaco picks
+the newest registered provider, and theirs register when a language first
+loads. The provider never throws (Monaco would rethrow as an unhandled
+error); skips and syntax errors reach the status bar through
+`setFormatReporter`, so a failed format never blocks a save. `formatDocument`
+in `App.tsx` runs the action when a group shows the file and calls the
+provider plus `applyMinimalEdit` otherwise; the menu item still matters for
+files Monaco has no provider for, where it reports "No formatter for".
+`savePath` formats only when `saveActive` (`⌘S`) asks; the autosave timer
+and the focus-change save never do.
 
 ## Hot exit
 

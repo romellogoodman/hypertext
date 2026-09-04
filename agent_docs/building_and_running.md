@@ -51,8 +51,11 @@ electron-builder packs `out/`, `resources/`, and production `dependencies`.
 Everything the renderer uses (Monaco, Shiki, react-feather, fuzzysort,
 React) is bundled into `out/renderer` at build time, so those packages live
 in `devDependencies`; only what main requires at runtime (`ignore`,
-`picomatch`, `@electron-toolkit/utils`) is a dependency. Keep it that way:
-one misplaced package can add 100 MB to `app.asar`. `out/main` is unpacked
+`picomatch`, `@electron-toolkit/utils`, and `prettier`, the biggest at
+about 10 MB) is a dependency. Keep it that way: one misplaced package can
+add 100 MB to `app.asar`. Prettier's `index.cjs` loads its ESM build with a
+dynamic `import()`, which Electron resolves inside the asar; the packaged
+app is where to check that still works after an Electron or Prettier bump. `out/main` is unpacked
 from the asar so the search worker thread can load its script.
 
 The renderer runs sandboxed (`sandbox: true`). A preload in that mode can

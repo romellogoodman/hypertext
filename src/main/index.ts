@@ -10,6 +10,7 @@ import { log } from './log'
 import { Workspace } from './workspace'
 import { showContextMenu, showIndentMenu, showTabMenu } from './contextMenu'
 import { getSettings, loadSettings, settingsPath, updateSettings } from './settings'
+import { formatText } from './format'
 import { deleteBackup, listBackups, writeBackup } from './backups'
 import { installCli } from './cliInstall'
 import { startCliServer } from './cliServer'
@@ -23,6 +24,7 @@ import {
   type ReplaceRequest
 } from './search'
 import type { SearchRequest } from '../shared/search'
+import type { FormatRequest } from '../shared/types'
 
 const workspace = new Workspace((event) => {
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('workspace-event', event)
@@ -238,6 +240,13 @@ function registerIpc(): void {
   })
   ipcMain.handle('get-settings', () => getSettings())
   ipcMain.handle('update-settings', (_event, patch) => updateSettings(patch))
+  ipcMain.handle('format-text', (_event, request: FormatRequest) => {
+    if (!request || typeof request.text !== 'string' || typeof request.name !== 'string') {
+      throw new Error('Bad format request')
+    }
+    const path = request.path === null ? null : store.insideRoot(String(request.path))
+    return formatText({ ...request, path })
+  })
   ipcMain.handle('write-backup', (_event, target: string, content: string) => {
     if (typeof target !== 'string' || typeof content !== 'string') return
     return writeBackup(target, content)

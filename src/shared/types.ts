@@ -106,6 +106,17 @@ export interface ContextAction {
 }
 
 /** The bridge the preload script exposes as `window.api`. */
+/** One Format Document call. `path` is null for an untitled buffer; `name` then carries an extension for the parser. */
+export interface FormatRequest {
+  path: string | null
+  name: string
+  text: string
+  tabSize: number
+  insertSpaces: boolean
+}
+
+export type FormatOutcome = { formatted: string } | { skipped: 'ignored' | 'unsupported' }
+
 export interface HypertextApi {
   /** Path passed on the command line or handed over by the OS before the window existed. */
   getInitialPath(): Promise<string | null>
@@ -155,6 +166,8 @@ export interface HypertextApi {
   openFileDialog(): Promise<string | null>
   getSettings(): Promise<Settings>
   updateSettings(patch: Partial<Settings>): Promise<Settings>
+  /** Prettier, run in main. Rejects with the first line of a syntax error. */
+  formatText(request: FormatRequest): Promise<FormatOutcome>
   /** Absolute path of settings.json, allowed for opening as a tab. */
   getSettingsPath(): Promise<string>
   /** Native popup for the status bar's indentation item. */

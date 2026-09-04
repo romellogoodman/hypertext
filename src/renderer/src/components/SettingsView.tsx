@@ -136,6 +136,16 @@ export function SettingsView({ settings, onChange, onOpenFile }: Props): React.J
             />
           </Row>
           <Row
+            label="Format on save"
+            hint="Run Prettier when you save a file it understands with ⌘S. A project's .prettierrc and .prettierignore apply. Autosave never formats."
+          >
+            <Toggle
+              checked={settings.formatOnSave}
+              name="formatOnSave"
+              onChange={(formatOnSave) => onChange({ formatOnSave })}
+            />
+          </Row>
+          <Row
             label="Autosave"
             hint="Save changed files on their own after you stop typing. Untitled files still ask for a name."
           >

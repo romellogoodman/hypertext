@@ -63,6 +63,13 @@ const page = await app.firstWindow()
   with one of `spaces-2`, `spaces-4`, `spaces-8`, `tabs`,
   `convert-to-spaces`, `convert-to-tabs`, `detect`. The status bar button is
   `.statusbar-item`.
+- **Formatting**: click the `format-document` menu item, or press
+  `Shift+Alt+F` with the editor focused (Monaco's own binding). The fixture
+  has no `.prettierrc`, so Prettier's defaults apply and formatted
+  TypeScript gains semicolons and double quotes; format a file the step
+  created rather than a fixture file later steps search. A file Prettier
+  cannot parse puts `No formatter for <name>` in `.statusbar .notice`, and a
+  syntax error puts `Format failed: ...` there.
 - **Settings**: click the `open-settings` menu item, wait for
   `.settings-view`, and fill inputs by name (`input[name="fontSize"]`,
   `select[name="autosaveDelay"]`). The file lands in

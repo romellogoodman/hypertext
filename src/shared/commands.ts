@@ -8,6 +8,7 @@ export type CommandId =
   | 'open-file'
   | 'save'
   | 'save-as'
+  | 'format-document'
   | 'refresh'
   | 'close-tab'
   | 'reopen-closed-tab'
@@ -34,7 +35,7 @@ export type CommandId =
   | 'install-cli'
   | 'open-settings'
 
-export type MenuName = 'file' | 'view' | 'go' | 'help'
+export type MenuName = 'file' | 'edit' | 'view' | 'go' | 'help'
 
 export interface Command {
   id: CommandId
@@ -88,6 +89,16 @@ export const COMMANDS: readonly Command[] = [
     accelerator: 'Alt+Shift+CmdOrCtrl+C',
     menu: 'file',
     group: 4
+  },
+  // Shift+Alt+F is also Monaco's own binding for its Format Document action,
+  // which runs the same Prettier provider; the menu item catches the key for
+  // files Monaco has no formatter for, so the status bar can say so.
+  {
+    id: 'format-document',
+    label: 'Format Document',
+    accelerator: 'Shift+Alt+F',
+    menu: 'edit',
+    group: 1
   },
   {
     id: 'toggle-sidebar',

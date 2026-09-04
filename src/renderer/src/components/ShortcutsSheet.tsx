@@ -13,6 +13,7 @@ interface Row {
 
 const MENU_TITLES: Record<MenuName, string> = {
   file: 'File',
+  edit: 'Edit',
   view: 'View',
   go: 'Go',
   help: 'Help'
@@ -71,7 +72,7 @@ export function ShortcutsSheet({ onClose }: Props): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const menus = (['file', 'view', 'go', 'help'] as MenuName[]).map((menu) => ({
+  const menus = (['file', 'edit', 'view', 'go', 'help'] as MenuName[]).map((menu) => ({
     title: MENU_TITLES[menu],
     rows: COMMANDS.filter(
       (command): command is Command & { accelerator: string } =>
