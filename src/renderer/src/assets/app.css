@@ -710,13 +710,6 @@ kbd {
   text-align: center;
 }
 
-.watermark {
-  display: block;
-  margin: 0 auto 28px;
-  color: var(--fg-editor);
-  opacity: 0.06;
-}
-
 .hints {
   display: grid;
   grid-template-columns: auto auto;

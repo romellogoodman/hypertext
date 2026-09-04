@@ -1,9 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Pale blue tile, lighter at the top, so it reads with depth in the Dock. -->
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b6e5ff"/>
+      <stop offset="1" stop-color="#7fcdf8"/>
+    </linearGradient>
+    <!-- A soft highlight over the top half. -->
+    <linearGradient id="highlight" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.30"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <g id="cursor">
+      <path d="M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1"/>
+      <path d="M7 22h1a4 4 0 0 0 4-4"/>
+      <path d="M7 2h1a4 4 0 0 1 4 4"/>
+    </g>
+  </defs>
   <!-- macOS icon grid: 824x824 rounded square centered on a 1024 canvas. -->
-  <rect x="100" y="100" width="824" height="824" rx="186" fill="#94dbff"/>
-  <!-- Feather "code" glyph (24-unit grid) scaled 24x and centered. -->
-  <g transform="translate(224 224) scale(24)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <polyline points="16 18 22 12 16 6"/>
-    <polyline points="8 6 2 12 8 18"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#tile)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#highlight)"/>
+  <!-- Lucide "text-cursor" glyph (24-unit grid) scaled 24x and centered. The
+       shadow is three offset, widening copies at low opacity rather than an
+       SVG filter, which Chromium renders with a visible filter-region band. -->
+  <g transform="translate(224 238) scale(24)" fill="none" stroke="#0f172a" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke-width="4.5" opacity="0.05"><use href="#cursor"/></g>
+    <g stroke-width="3.5" opacity="0.08"><use href="#cursor"/></g>
+    <g stroke-width="2.5" opacity="0.14"><use href="#cursor"/></g>
+  </g>
+  <g transform="translate(224 224) scale(24)" fill="none" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#cursor"/>
   </g>
 </svg>

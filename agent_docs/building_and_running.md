@@ -68,9 +68,12 @@ trip Gatekeeper until an Apple Developer ID is configured.
 
 ## App icon
 
-`build/icon.svg` is the source: a #94dbff rounded square on the macOS icon
-grid with the Feather "code" chevrons in white. Regenerate every derived file
-with:
+`build/icon.svg` is the source: a pale blue rounded square on the macOS icon
+grid (a #b6e5ff to #7fcdf8 gradient with a soft highlight over the top half)
+and the Lucide "text-cursor" I-beam in #0f172a with a small drop shadow. The
+gradient and shadow are deliberate: macOS adds its glass effects only to
+layered icons, and a flat `.icns` next to them looks unfinished. Regenerate
+every derived file with:
 
 ```bash
 node scripts/make-icons.mjs

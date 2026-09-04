@@ -1,4 +1,3 @@
-import { Code } from 'react-feather'
 import { Keys } from './Keys'
 
 export interface Hint {
@@ -13,13 +12,12 @@ interface Props {
   children?: React.ReactNode
 }
 
-// The editor panel when nothing is open: a faint mark, optional title, and a
-// short list of label plus keycap pairs.
+// The editor panel when nothing is open: an optional title and a short list
+// of label plus keycap pairs.
 export function EmptyState({ title, detail, hints, children }: Props): React.JSX.Element {
   return (
     <div className="empty">
       <div className="empty-inner">
-        <Code className="watermark" size={160} strokeWidth={1.5} aria-hidden="true" />
         {title && <h1>{title}</h1>}
         {detail && <p>{detail}</p>}
         {hints && hints.length > 0 && (
