@@ -10,7 +10,7 @@ import net from 'net'
 import os from 'os'
 import path from 'path'
 import { CLI_USAGE, parseCliArgs, splitLineColumn, type PathTarget } from '../shared/cli'
-import { installCli, uninstallCli } from './cliInstall'
+import { installCli, installedBundle, uninstallCli } from './cliInstall'
 import { defaultUserData, socketPathFor } from './cliPaths'
 
 declare const __APP_VERSION__: string
@@ -45,7 +45,7 @@ async function readStdin(): Promise<string> {
 
 function appBundle(appDir: string | null): string {
   // In Node mode process.execPath is the app binary: <bundle>/Contents/MacOS/hypertext.
-  return appDir ? '/Applications/hypertext.app' : path.resolve(process.execPath, '../../..')
+  return appDir ? installedBundle() : path.resolve(process.execPath, '../../..')
 }
 
 function tryConnect(socketPath: string): Promise<net.Socket | null> {

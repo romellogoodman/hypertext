@@ -119,7 +119,7 @@ npm run dev            # live window with hot reload
 npm run build          # production build into out/
 npm start              # run that build
 npm run build:mac      # package a .app / .dmg into dist/
-npm run install:mac    # build, then replace /Applications/hypertext.app
+npm run install:mac    # build, then replace /Applications/hypertext.app (~/Documents if that is blocked)
 ```
 
 Requires Node 20.19 or newer. Developed and tested on macOS.

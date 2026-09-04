@@ -2,21 +2,22 @@
 
 ## Commands
 
-| Command                 | What it does                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------- |
-| `npm run dev`           | Vite dev server with HMR plus an Electron window                                    |
-| `npm run build`         | Typecheck (both tsconfigs) then production build into `out/`                        |
-| `npm start`             | Launch the last production build (`electron-vite preview`)                          |
-| `npm run typecheck`     | `tsc --noEmit` for node and web tsconfigs                                           |
-| `npm run lint`          | ESLint (TypeScript, React, hooks, prettier)                                         |
-| `npm run format`        | Prettier over the repo                                                              |
-| `npm run build:mac`     | Package a `.dmg`/`.app` with electron-builder into `dist/`                          |
-| `npm run install:mac`   | `build:mac`, replace `/Applications/hypertext.app`, install the `hypertext` command |
-| `npm run cli -- <args>` | The `hypertext` command against the dev build (`npm run build` first)               |
+| Command                 | What it does                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------- |
+| `npm run dev`           | Vite dev server with HMR plus an Electron window                                              |
+| `npm run build`         | Typecheck (both tsconfigs) then production build into `out/`                                  |
+| `npm start`             | Launch the last production build (`electron-vite preview`)                                    |
+| `npm run typecheck`     | `tsc --noEmit` for node and web tsconfigs                                                     |
+| `npm run lint`          | ESLint (TypeScript, React, hooks, prettier)                                                   |
+| `npm run format`        | Prettier over the repo                                                                        |
+| `npm run build:mac`     | Package a `.dmg`/`.app` with electron-builder into `dist/`                                    |
+| `npm run install:mac`   | `build:mac`, then `scripts/install-mac.mjs`: replace the app, install the `hypertext` command |
+| `npm run cli -- <args>` | The `hypertext` command against the dev build (`npm run build` first)                         |
 
-Open a folder from the command line with `electron . <dir>`. The installed
-`hypertext` command points at `/Applications/hypertext.app`; `install:mac`
-reinstalls it after replacing the app.
+Open a folder from the command line with `electron . <dir>`. The app goes in
+`/Applications`, or in `~/Documents` when that cannot be written to (the
+script says which). The installed `hypertext` command points at whichever
+copy was installed last; `install:mac` rewrites it after replacing the app.
 
 ## Verifying a change
 

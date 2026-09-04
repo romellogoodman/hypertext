@@ -12,7 +12,7 @@ import { showContextMenu, showIndentMenu, showTabMenu } from './contextMenu'
 import { getSettings, loadSettings, settingsPath, updateSettings } from './settings'
 import { formatText } from './format'
 import { deleteBackup, listBackups, writeBackup } from './backups'
-import { installCli } from './cliInstall'
+import { installCli, installedBundle } from './cliInstall'
 import { startCliServer } from './cliServer'
 import { addRecent, existingRecentFolders, loadRecent } from './recent'
 import { registerViewerScheme, serveViewerFiles } from './viewerProtocol'
@@ -262,9 +262,7 @@ function registerIpc(): void {
   ipcMain.handle('get-settings-path', () => store.allowPath(settingsPath()))
   ipcMain.handle('launched-from-cli', () => process.argv.includes('--from-cli'))
   ipcMain.handle('install-cli', async () => {
-    const bundle = app.isPackaged
-      ? resolve(app.getPath('exe'), '../../..')
-      : '/Applications/hypertext.app'
+    const bundle = app.isPackaged ? resolve(app.getPath('exe'), '../../..') : installedBundle()
     const result = await installCli(bundle)
     return result.note ? `Installed ${result.path}. ${result.note}` : `Installed ${result.path}`
   })

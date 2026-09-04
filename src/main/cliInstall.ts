@@ -1,4 +1,4 @@
-import { promises as fs } from 'fs'
+import { existsSync, promises as fs } from 'fs'
 import os from 'os'
 import path from 'path'
 
@@ -8,6 +8,18 @@ import path from 'path'
 // Electron imports: this also runs under ELECTRON_RUN_AS_NODE.
 
 const COMMAND = 'hypertext'
+const APP = 'hypertext.app'
+
+/** Where scripts/install-mac.mjs puts the app, in order of preference. Keep in step with it. */
+export function installDirs(): string[] {
+  return ['/Applications', path.join(os.homedir(), 'Documents')]
+}
+
+/** The installed app, for the dev build; the packaged app finds itself from its executable. */
+export function installedBundle(): string {
+  const bundles = installDirs().map((dir) => path.join(dir, APP))
+  return bundles.find((bundle) => existsSync(bundle)) ?? bundles[0]
+}
 
 /** Directories that are on a typical PATH, in order of preference. */
 function candidateDirs(): string[] {
