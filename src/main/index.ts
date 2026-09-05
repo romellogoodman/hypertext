@@ -4,6 +4,7 @@ import { statSync } from 'fs'
 import { writeFile } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import iconDev from '../../resources/icon-dev.png?asset'
 import { installMenu } from './menu'
 import * as store from './fs'
 import { log } from './log'
@@ -48,7 +49,7 @@ function createWindow(): BrowserWindow {
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 14, y: 13 },
     autoHideMenuBar: true,
-    ...(process.platform === 'linux' ? { icon } : {}),
+    ...(process.platform === 'linux' ? { icon: is.dev ? iconDev : icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       // The preload only uses contextBridge, ipcRenderer, and webUtils, all
@@ -601,9 +602,10 @@ app.whenReady().then(async () => {
   // Git commands usually happen in a terminal; catch up when the user returns.
   app.on('browser-window-focus', () => workspace.refreshGitOnFocus())
 
-  // Packaged builds get the icon from build/icon.icns; in development the
-  // Dock would otherwise show Electron's own icon.
-  if (is.dev && process.platform === 'darwin') app.dock?.setIcon(icon)
+  // Packaged builds get the icon from build/icon.icns. Development runs show
+  // the graph-paper variant so a dev window and the installed app can be
+  // told apart in the Dock (without it the Dock shows Electron's own icon).
+  if (is.dev && process.platform === 'darwin') app.dock?.setIcon(iconDev)
 
   installMenu()
   registerIpc()

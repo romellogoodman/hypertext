@@ -104,8 +104,15 @@ node scripts/make-icons.mjs
 It renders the SVG with Electron (transparent window, device scale factor 2),
 then writes `build/icon.png` (1024), `build/icon.icns` via `iconutil`,
 `build/icon.ico` packed from PNGs, and `resources/icon.png` (512). macOS only
-because of `sips` and `iconutil`. In development the Dock icon is set from
-`resources/icon.png` in `src/main/index.ts`; packaged builds use the icns/ico.
+because of `sips` and `iconutil`. Packaged builds use the icns/ico.
+
+Development runs show a different icon so a dev window and the installed app
+can be told apart in the Dock and Cmd+Tab: `build/icon-dev.svg`, the same
+I-beam in blueprint blue on a near-white graph-paper tile. The same script
+renders it to `resources/icon-dev.png` (512), which `src/main/index.ts` sets
+as the Dock icon (and the Linux window icon) on any unpackaged run: `npm run
+dev`, `npm start`, and the smoke test alike. Keep the two SVGs in step; only
+the palette should differ.
 
 ## Gotchas already hit
 
