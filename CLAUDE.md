@@ -17,7 +17,9 @@ for editing, Shiki for grammars and themes, electron-vite for the toolchain)
 and the code here is glue. Before adding a feature, ask whether a small
 editor needs it; the owner decides scope from short numbered proposals. Every
 command lives in one list (`src/shared/commands.ts`) that builds the menus,
-the shortcuts, the command palette, and the cheat sheet.
+the shortcuts, the command palette, and the cheat sheet. `FEATURES.md` lists
+every feature once, by area, with the smoke step that proves it; a change
+that adds or removes a feature updates its row.
 
 ## Stack and layout
 

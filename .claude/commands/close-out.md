@@ -21,8 +21,10 @@ conversation and `git status` / `git diff`.
    catch (layout, colors, a wrong icon).
 3. Update the docs for the area: the `agent_docs/` file CLAUDE.md lists for
    it, CLAUDE.md's overview if the feature list changed, README if user-facing
-   behavior changed. Match the existing prose: short, plain, and about why
-   things are the way they are.
+   behavior changed, and FEATURES.md: a row in the right section for each
+   feature that landed, naming its smoke step, or `none` when no step drives
+   it. Match the existing prose: short, plain, and about why things are the
+   way they are.
 4. If step 2 changed code, run `npm run typecheck && npm run lint` again.
 5. Delete any stray `out/` subdirectory a probe wrote; it would ship inside
    the asar. `out/smoke` and top-level `out/*.png` are already excluded.
