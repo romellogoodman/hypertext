@@ -1352,11 +1352,23 @@ export default function App(): React.JSX.Element {
     [openVirtual]
   )
 
-  const showChanges = useCallback((tab: ChangesTab) => {
-    setSidebarVisible(true)
-    setSidebarView('changes')
-    setChangesTab(tab)
-  }, [])
+  const showChanges = useCallback(
+    (tab: ChangesTab) => {
+      if (!git.repo) {
+        setNotice('This folder is not a git repository.')
+        return
+      }
+      setSidebarVisible(true)
+      setSidebarView('changes')
+      setChangesTab(tab)
+    },
+    [git.repo]
+  )
+
+  // The Changes view is hidden outside a repository: its icon goes, and if
+  // it was showing when the folder changed, the tree takes its place.
+  const shownSidebarView: SidebarView =
+    sidebarView === 'changes' && !git.repo ? 'explorer' : sidebarView
 
   /** Run one git command with the sync button and status bar showing what is happening. */
   const runGitOp = useCallback(
@@ -1987,8 +1999,9 @@ export default function App(): React.JSX.Element {
         {sidebarVisible && root && (
           <Sidebar
             root={root}
+            repo={git.repo}
             onResize={resizeSidebar}
-            view={sidebarView}
+            view={shownSidebarView}
             onViewChange={setSidebarView}
             searchRef={searchRef}
             onOpenMatch={(relativePath, match) => void openMatch(relativePath, match)}

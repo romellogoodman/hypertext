@@ -2378,9 +2378,18 @@ kbd {
 
 /* Commit page */
 
+/* The CodeView keeps its rows in a position: sticky container and listens
+   for scroll on its own root, so that root must be the scroll container.
+   If the wrapper scrolled instead, the rows would stick below the header
+   and never advance. */
+.commit-view {
+  overflow: hidden;
+}
+
 .commit-diffs {
   flex: 1;
   min-height: 0;
+  overflow: auto;
 }
 
 .commit-header {

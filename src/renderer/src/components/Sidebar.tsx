@@ -11,6 +11,8 @@ export type SidebarView = 'explorer' | 'search' | 'changes'
 
 interface Props {
   root: string
+  /** The folder is a git repository; without one the Changes view has nothing to show and its icon hides. */
+  repo: boolean
   onResize: (width: number) => void
   view: SidebarView
   onViewChange: (view: SidebarView) => void
@@ -32,6 +34,7 @@ interface Props {
 // state survive switching back to the tree.
 export function Sidebar({
   root,
+  repo,
   onResize,
   view,
   onViewChange,
@@ -94,15 +97,17 @@ export function Sidebar({
         >
           <Search size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={view === 'changes'}
-          title="Changes"
-          onClick={() => onViewChange('changes')}
-        >
-          <GitBranch size={16} strokeWidth={1.75} aria-hidden="true" />
-        </button>
+        {repo && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === 'changes'}
+            title="Changes"
+            onClick={() => onViewChange('changes')}
+          >
+            <GitBranch size={16} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        )}
       </div>
       <div
         ref={bodyRef}

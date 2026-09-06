@@ -318,7 +318,9 @@ close, and hot exit leave it alone because it is never dirty.
 
 The Changes view (the sidebar's third icon, `Ctrl+Shift+G`) replaces
 GitHub Desktop for the daily loop: see what changed, read a diff, commit,
-push or pull, switch branches, look back through history. Git itself runs
+push or pull, switch branches, look back through history. Outside a
+repository the icon is not there, the sidebar falls back to the tree, and
+Git > Changes puts a notice in the status bar. Git itself runs
 only in main, in `src/main/git.ts`; the renderer asks through the `git*`
 methods of `HypertextApi`. Where the rules came from is in
 `borrowed-github-desktop.md`.
@@ -355,7 +357,11 @@ methods of `HypertextApi`. Where the rules came from is in
   `CodeView`, parsed from one `git log --patch` call against the first
   parent. Unchanged context loads per file only when a hunk is expanded
   (`loadDiffFiles` asks main for both blobs). A patch over 4 MB shows the
-  file list only.
+  file list only. The `CodeView` element must be the scroll container
+  (`.commit-diffs` has `overflow: auto`, its wrapper hides overflow): the
+  library keeps its rows in a sticky container and listens for scroll on
+  its own root, so a scrolling wrapper leaves the diffs pinned under the
+  header.
 - **History** loads 100 commits at a time (`git log` with `%x00` fields and
   `-z`) and the next page when the list is within a few rows of the bottom;
   commits in `@{upstream}..HEAD` get an arrow. It reloads when HEAD, the
@@ -499,6 +505,7 @@ rounded corners and a gap, on a window background (`--bg-app`) computed from
 the theme's darkest chrome color. The editor panel clips to its rounded
 corners, so Monaco runs with `fixedOverflowWidgets` to keep hover and suggest
 widgets from being cut off. The sidebar has three views behind a three-icon
-switch, Explorer, Search, and Changes, all kept mounted. The status bar is
+switch, Explorer, Search, and Changes, all kept mounted; the Changes icon
+hides when the folder is not a git repository. The status bar is
 flush along the bottom. `⌘B` removes the sidebar column entirely (`.sidebar-hidden` on
 the app root). All icons are Feather, via `react-feather`.

@@ -36,8 +36,9 @@ java`), the folders above the open file open on their own, and you can
   tinted with a trailing letter, folders with changes inside get a dot,
   ignored files are dimmed, and the branch with ahead/behind counts sits in
   the status bar.
-- **Changes view** (the sidebar's third icon, `⌃⇧G`) does what GitHub
-  Desktop did. Every change since the last commit is a row with a checkbox;
+- **Changes view** (the sidebar's third icon, `⌃⇧G`, only in a git
+  repository) does what GitHub Desktop did. Every change since the last
+  commit is a row with a checkbox;
   click one for a read-only diff (split or unified) that follows your
   unsaved edits, `⌥⌘D` flips between a file and its diff, and Enter in a
   diff opens the file. Write a summary, `⌘↩` commits the checked files, and
