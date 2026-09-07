@@ -1796,31 +1796,20 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => window.api.onMenuAction(runCommand), [runCommand])
 
-  // Cmd/Ctrl+B and Ctrl+R are handled here as well as by the menu, because
-  // the menu only sees keys the page leaves unhandled. Inside Monaco's edit
-  // surface Chromium treats Cmd+B as the "bold" editing command and reports
-  // it handled, so that accelerator never fired while typing. Ctrl+R is the
-  // one Control-only accelerator, and on macOS it never reached the menu
-  // from anywhere in the window even though the page sees the keydown with
-  // nothing preventing it. Handling both here (with preventDefault) also
-  // keeps the menu from firing a second time.
+  // Cmd/Ctrl+B is handled here as well as by the menu. Inside Monaco's edit
+  // surface Chromium treats it as the "bold" editing command and reports the
+  // key handled, and the menu only sees keys the page leaves unhandled, so the
+  // accelerator never fired while typing; preventDefault here also keeps the
+  // menu from firing it twice. The Control-only shortcuts (Ctrl+R, Ctrl+Shift+G)
+  // cannot live here: macOS never dispatches a DOM keydown for Control+letter,
+  // so main dispatches them from before-input-event instead (see
+  // CONTROL_ONLY_SHORTCUTS in src/main/index.ts).
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.altKey) return
-      const key = event.key.toLowerCase()
-      // Control+Shift+G (Changes) is Control-only too, hence the same treatment.
-      if (event.ctrlKey && !event.metaKey && event.shiftKey && key === 'g') {
-        event.preventDefault()
-        runCommand('show-changes')
-        return
-      }
-      if (event.shiftKey) return
-      if (hasPrimaryModifier(event) && key === 'b') {
+      if (event.shiftKey || event.altKey) return
+      if (hasPrimaryModifier(event) && event.key.toLowerCase() === 'b') {
         event.preventDefault()
         runCommand('toggle-sidebar')
-      } else if (event.ctrlKey && !event.metaKey && key === 'r') {
-        event.preventDefault()
-        runCommand('recent-folders')
       }
     }
     window.addEventListener('keydown', onKey, true)

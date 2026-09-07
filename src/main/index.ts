@@ -6,6 +6,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import iconDev from '../../resources/icon-dev.png?asset'
 import { installMenu } from './menu'
+import { COMMANDS } from '../shared/commands'
 import * as store from './fs'
 import { log } from './log'
 import { Workspace } from './workspace'
@@ -38,6 +39,27 @@ const workspace = new Workspace((event) => {
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('workspace-event', event)
 })
 
+// Control-only accelerators (Ctrl with no Cmd), parsed from the command
+// list. macOS consumes Control+letter as a Cocoa text-editing key binding
+// before Chromium makes a DOM keydown, so these reach neither a renderer
+// keydown listener nor the native menu; before-input-event is the one place
+// they surface. Deriving them here means the next Control-only shortcut is
+// handled the moment it is added to the list.
+const CONTROL_ONLY_SHORTCUTS = COMMANDS.filter(
+  (command) =>
+    command.accelerator?.includes('Ctrl') &&
+    !command.accelerator.includes('Cmd') &&
+    !command.accelerator.includes('Command')
+).map((command) => {
+  const parts = command.accelerator!.split('+')
+  return {
+    id: command.id,
+    key: parts[parts.length - 1].toLowerCase(),
+    shift: parts.includes('Shift'),
+    alt: parts.includes('Alt') || parts.includes('Option')
+  }
+})
+
 function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
     width: 1200,
@@ -59,6 +81,24 @@ function createWindow(): BrowserWindow {
   })
 
   mainWindow.on('ready-to-show', () => mainWindow.show())
+
+  // Dispatch Control-only shortcuts from here, the one layer macOS lets them
+  // reach (see CONTROL_ONLY_SHORTCUTS). preventDefault also stops the native
+  // menu from firing them a second time where it otherwise would. Cmd-based
+  // accelerators reach the page and stay with the menu, or the renderer for
+  // Cmd+B. We match but never preventDefault a non-shortcut Control combo, so
+  // Monaco's own Ctrl+A/E/K editing bindings pass through untouched.
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !input.control || input.meta) return
+    const key = input.key.toLowerCase()
+    const match = CONTROL_ONLY_SHORTCUTS.find(
+      (shortcut) =>
+        shortcut.key === key && shortcut.shift === input.shift && shortcut.alt === input.alt
+    )
+    if (!match) return
+    event.preventDefault()
+    mainWindow.webContents.send('menu-action', match.id)
+  })
 
   // Hot exit: before the window goes, give the renderer one chance to write
   // its last backups (see backups.ts). The second close, after `flushed`,

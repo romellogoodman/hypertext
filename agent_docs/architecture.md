@@ -75,12 +75,18 @@ menus from that list, so the shortcuts are OS accelerators. `App.tsx`'s
 `runCommand` is the single switch that acts on a command id, whether it came
 from a menu or the `>` palette. The only shortcut outside the list is
 Cmd/Ctrl+1..9 for tabs, a window keydown listener in `App.tsx`. That
-listener also dispatches two listed commands itself, with `preventDefault`
-so the menu does not fire them twice: Cmd/Ctrl+B, which Chromium's edit
-surface reports as handled ("bold"), and Ctrl+R, the one Control-only
-accelerator, which on macOS never reached the menu from anywhere in the
-window even though the page sees the keydown untouched. Monaco sees
-every key before the menu does, so an accelerator it binds never reaches a
+listener also dispatches Cmd/Ctrl+B itself, with `preventDefault` so the menu
+does not fire it twice, because Chromium's edit surface reports it handled
+("bold") and the menu only sees keys the page leaves unhandled. The
+Control-only accelerators (Ctrl+R, Ctrl+Shift+G) cannot be handled in the page
+at all: macOS consumes Control+letter as a Cocoa text-editing key binding
+before Chromium dispatches a DOM keydown, so the page never sees them and the
+native menu never fires them either. Main dispatches those from a
+`before-input-event` handler (`CONTROL_ONLY_SHORTCUTS` in `index.ts`), upstream
+of both, sending the same `menu-action` a menu click would. Synthesized keys
+(Playwright, osascript) take a path that does dispatch a DOM keydown, so only a
+physical press exercises this: an earlier renderer-only fix passed every probe
+yet failed on a real keyboard. Monaco sees every key before the menu does, so an accelerator it binds never reaches a
 command while the editor has focus; that is why Focus Group is Ctrl+Cmd+Arrow
 and not Cmd+Alt+Arrow (Add Cursor Above/Below). Menu clicks send a
 `menu-action` message to the renderer, which `App.tsx` subscribes to through
