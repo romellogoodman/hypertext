@@ -11,6 +11,7 @@ import type {
   IndentAction
 } from '../shared/types'
 import type { SearchDone, SearchFileResult } from '../shared/search'
+import type { Settings } from '../shared/settings'
 
 const api: HypertextApi = {
   getInitialPath: () => ipcRenderer.invoke('initial-path'),
@@ -23,6 +24,13 @@ const api: HypertextApi = {
   },
   confirmOverwrite: (name) => ipcRenderer.sendSync('confirm-overwrite', name),
   openFolder: (path) => ipcRenderer.invoke('open-folder', path),
+  newWindow: (folder) => ipcRenderer.invoke('new-window', folder),
+  openFolderInNewWindow: () => ipcRenderer.invoke('open-folder-in-new-window'),
+  onSettingsChanged: (callback) => {
+    const listener = (_event: unknown, settings: Settings): void => callback(settings)
+    ipcRenderer.on('settings-changed', listener)
+    return () => ipcRenderer.removeListener('settings-changed', listener)
+  },
   recentFolders: () => ipcRenderer.invoke('recent-folders'),
   readDir: (path) => ipcRenderer.invoke('read-dir', path),
   readFile: (path) => ipcRenderer.invoke('read-file', path),

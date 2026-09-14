@@ -1,7 +1,6 @@
 import path from 'path'
 import * as prettier from 'prettier'
 import type { FormatOutcome, FormatRequest } from '../shared/types'
-import { getRoot } from './fs'
 
 // Format Document and format on save. Prettier ships inside the app and runs
 // here, in main, because config resolution walks the disk: `.prettierrc` in
@@ -9,8 +8,10 @@ import { getRoot } from './fs'
 // all apply. The editor's own indentation is the fallback when a project has
 // no config. Says which when Prettier has no parser for the file or the file
 // is ignored, so the renderer can tell you instead of doing nothing.
-export async function formatText(request: FormatRequest): Promise<FormatOutcome> {
-  const root = getRoot()
+export async function formatText(
+  root: string | null,
+  request: FormatRequest
+): Promise<FormatOutcome> {
   const file = request.path ?? path.join(root ?? process.cwd(), request.name)
   const info = await prettier.getFileInfo(file, {
     ignorePath: root ? [path.join(root, '.prettierignore')] : [],

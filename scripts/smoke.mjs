@@ -57,10 +57,27 @@ async function step(name, fn) {
   }
 }
 
-async function shot(name) {
+async function shot(name, target = page) {
   const file = path.join(shotDir, `${name}.png`)
-  await page.screenshot({ path: file })
+  await target.screenshot({ path: file })
   console.log(`     screenshot ${file}`)
+}
+
+/**
+ * Run a command in `target`'s window. The menu sends to the focused window,
+ * which Playwright does not control once there are several; this goes
+ * straight to the one asked for.
+ */
+async function command(target, id) {
+  const win = await app.browserWindow(target)
+  await win.evaluate((browserWindow, action) => browserWindow.webContents.send('menu-action', action), id)
+}
+
+/** Wait until `fn` holds in any open window; resolves to that window's page. */
+function inAnyWindow(fn, timeout) {
+  return Promise.any(
+    app.windows().map((candidate) => candidate.waitForFunction(fn, null, { timeout }).then(() => candidate))
+  )
 }
 
 /** Open the folder row named `name` if it is closed (clicking an open one would close it). */
@@ -1216,36 +1233,53 @@ try {
     )
   })
 
-  await step('opens a file handed over by the OS (Dock drop, Open With)', async () => {
-    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-other-'))
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-other-'))
+  const handOver = (target) =>
+    app.evaluate(({ app: electronApp }, handed) => {
+      electronApp.emit('open-file', { preventDefault() {} }, handed)
+    }, target)
+
+  await step('opens a file handed over by the OS (Dock drop, Open With) as a loose tab', async () => {
     const file = path.join(other, 'hello.md')
     fs.writeFileSync(file, '# hello from elsewhere\n')
-    await app.evaluate(({ app: electronApp }, target) => {
-      electronApp.emit('open-file', { preventDefault() {} }, target)
-    }, file)
-    await page.waitForFunction(
-      (name) => document.querySelector('.title-search')?.getAttribute('placeholder') === name,
-      path.basename(other),
-      { timeout: 10_000 }
-    )
+    await handOver(file)
     await page.waitForFunction(
       () => document.querySelector('.tab.active .tab-name')?.textContent === 'hello.md',
       null,
       { timeout: 10_000 }
     )
-    fs.rmSync(other, { recursive: true, force: true })
+    const title = await page.locator('.title-search').getAttribute('placeholder')
+    if (!title.startsWith('hypertext-fixture')) throw new Error(`folder switched: ${title}`)
   })
 
-  await step('switches folders from the ~ picker', async () => {
-    // The OS hand-off above switched to another folder. The picker leaves the
-    // current folder out, so the fixture is first and Enter brings it back.
-    await app.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById('recent-folders').click()
+  await step('opens a folder handed over by the OS in a new window', async () => {
+    const opened = app.waitForEvent('window', { timeout: 15_000 })
+    await handOver(other)
+    const second = await opened
+    await second.waitForSelector('.tree-list', { timeout: 30_000 })
+    await second.waitForFunction(
+      (name) => document.querySelector('.title-search')?.getAttribute('placeholder') === name,
+      path.basename(other),
+      { timeout: 10_000 }
     )
-    await page.waitForSelector('.command-input', { timeout: 5_000 })
-    const value = await page.locator('.command-input').inputValue()
+    // A second hand-off of the same folder finds that window instead of opening another.
+    await handOver(other)
+    await page.waitForTimeout(500)
+    if (app.windows().length !== 2) throw new Error(`${app.windows().length} windows open`)
+    const title = await page.locator('.title-search').getAttribute('placeholder')
+    if (!title.startsWith('hypertext-fixture')) throw new Error(`first window switched: ${title}`)
+    await shot('04n-second-window', second)
+  })
+
+  await step('switches folders from the ~ picker, then closes the window', async () => {
+    // In the new window the picker leaves its own folder out, so the fixture
+    // is first and Enter switches to it.
+    const second = app.windows().find((candidate) => candidate !== page)
+    await command(second, 'recent-folders')
+    await second.waitForSelector('.command-input', { timeout: 5_000 })
+    const value = await second.locator('.command-input').inputValue()
     if (value !== '~') throw new Error(`picker opened with ${JSON.stringify(value)}`)
-    await page.waitForFunction(
+    await second.waitForFunction(
       () =>
         document
           .querySelector('.command-result.selected .result-name')
@@ -1253,9 +1287,9 @@ try {
       null,
       { timeout: 5_000 }
     )
-    await shot('04m-recent-folders')
-    await page.keyboard.press('Enter')
-    await page.waitForFunction(
+    await shot('04m-recent-folders', second)
+    await second.keyboard.press('Enter')
+    await second.waitForFunction(
       () =>
         document
           .querySelector('.title-search')
@@ -1264,6 +1298,11 @@ try {
       null,
       { timeout: 10_000 }
     )
+    const win = await app.browserWindow(second)
+    await win.evaluate((browserWindow) => browserWindow.close())
+    for (let i = 0; i < 40 && app.windows().length > 1; i++) await page.waitForTimeout(250)
+    if (app.windows().length !== 1) throw new Error('the second window did not close')
+    fs.rmSync(other, { recursive: true, force: true })
   })
 
   await step('keeps unsaved buffers across a quit (hot exit)', async () => {
@@ -1334,6 +1373,8 @@ try {
     })
   const cliDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-cli-'))
   fs.writeFileSync(path.join(cliDir, 'cli.txt'), 'one\ntwo\nthree four\n')
+  /** The window the command opened for cliDir. */
+  let cliPage = page
 
   await step('opens folders and files from the command line, with line:column', async () => {
     const version = await cli(['--version'])
@@ -1342,15 +1383,19 @@ try {
     }
     const help = await cli(['--help'])
     if (!help.stdout.includes('Usage: hypertext')) throw new Error('--help printed nothing')
+    // A folder not open anywhere gets a window of its own.
+    const newWindow = app.waitForEvent('window', { timeout: 15_000 })
     const opened = await cli(['.'], { cwd: cliDir })
     if (opened.code !== 0) throw new Error(`cli exited ${opened.code}: ${opened.stderr}`)
-    await page.waitForFunction(
+    cliPage = await newWindow
+    await cliPage.waitForFunction(
       (name) => document.querySelector('.title-search')?.getAttribute('placeholder') === name,
       path.basename(cliDir),
       { timeout: 15_000 }
     )
+    // A file inside that folder lands in its window.
     await cli(['--reveal', 'cli.txt'], { cwd: cliDir })
-    await page.waitForFunction(
+    await cliPage.waitForFunction(
       () =>
         document.querySelector('.tab.active .tab-name')?.textContent === 'cli.txt' &&
         document.activeElement?.classList.contains('active') &&
@@ -1358,7 +1403,7 @@ try {
       null,
       { timeout: 10_000 }
     )
-    // A file from another folder opens here without switching folders.
+    // A file from the fixture goes to the fixture's window, at the line asked for.
     await cli([`${path.join(folder, 'src', 'index.ts')}:3:5`])
     await page.waitForFunction(
       () =>
@@ -1367,20 +1412,20 @@ try {
       null,
       { timeout: 10_000 }
     )
-    const title = await page.locator('.title-search').getAttribute('placeholder')
+    const title = await cliPage.locator('.title-search').getAttribute('placeholder')
     if (title !== path.basename(cliDir)) throw new Error(`folder switched: ${title}`)
   })
 
   await step('creates a file that does not exist yet from the command line', async () => {
     await cli(['fresh-note.md'], { cwd: cliDir })
-    await page.waitForFunction(
+    await cliPage.waitForFunction(
       () => document.querySelector('.tab.active .tab-name')?.textContent === 'fresh-note.md',
       null,
       { timeout: 10_000 }
     )
-    await page.locator('.editor-group.active .monaco-editor .view-lines').click()
-    await page.keyboard.type('hello from the cli')
-    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('save').click())
+    await cliPage.locator('.editor-group.active .monaco-editor .view-lines').click()
+    await cliPage.keyboard.type('hello from the cli')
+    await command(cliPage, 'save')
     const created = path.join(cliDir, 'fresh-note.md')
     for (let i = 0; i < 40 && !fs.existsSync(created); i++) await page.waitForTimeout(250)
     if (!fs.readFileSync(created, 'utf8').includes('hello from the cli')) {
@@ -1391,25 +1436,25 @@ try {
   await step('reads standard input into an untitled buffer', async () => {
     const piped = await cli(['-'], { input: 'piped from stdin\n' })
     if (piped.code !== 0) throw new Error(`cli exited ${piped.code}: ${piped.stderr}`)
-    await page.waitForFunction(
+    // With no path to route by, the buffer opens in the focused window.
+    await inAnyWindow(
       () =>
         document.querySelector('.tab.active .tab-name')?.textContent?.startsWith('Untitled') &&
         document.querySelector('.monaco-editor .view-lines')?.textContent?.includes('stdin'),
-      null,
-      { timeout: 10_000 }
+      10_000
     )
   })
 
   await step('--wait keeps the command running until the tab closes', async () => {
     const waiting = cli(['--wait', 'cli.txt'], { cwd: cliDir })
-    await page.waitForFunction(
+    await cliPage.waitForFunction(
       () => document.querySelector('.tab.active .tab-name')?.textContent === 'cli.txt',
       null,
       { timeout: 10_000 }
     )
     const early = await Promise.race([waiting, page.waitForTimeout(1_000).then(() => null)])
     if (early !== null) throw new Error(`--wait returned early with ${early.code}`)
-    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
+    await command(cliPage, 'close-tab')
     const result = await Promise.race([
       waiting,
       page.waitForTimeout(10_000).then(() => ({ code: 'timeout' }))

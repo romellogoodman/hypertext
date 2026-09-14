@@ -1,9 +1,10 @@
 # hypertext
 
-A small Electron text editor in the shape of VS Code's core: open a folder,
-browse it in the sidebar, edit in Monaco with real TextMate highlighting and
-Shiki's bundled themes, with tabs and split panes, a Cmd+P command bar,
-search across files, and git status in the tree. A Changes view in the
+A small Electron text editor in the shape of VS Code's core: open a folder
+(one per window, as many windows as you like), browse it in the sidebar,
+edit in Monaco with real TextMate highlighting and Shiki's bundled themes,
+with tabs and split panes, a Cmd+P command bar, search across files, and
+git status in the tree. A Changes view in the
 sidebar commits, pushes, pulls, switches branches, and shows history, with
 read-only diffs rendered by `@pierre/diffs`. Prettier formats a file on
 `⇧⌥F` or, if asked, on save. Images and PDFs open in a viewer, and Markdown

@@ -15,15 +15,16 @@ Keys are macOS. Menu paths use the item labels from `commands.ts`.
 
 ## Opening things
 
-| Feature                                                    | How                                                       | Smoke step                                                              |
-| ---------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Open a folder as the root                                  | `⌘O`, File > Open Folder…, the button on the empty screen | opens the folder from argv and lists it                                 |
-| Open one file from anywhere as a tab, folder unchanged     | `⇧⌘O`, File > Open File…                                  | opens a single file from anywhere with Open File                        |
-| The last ten folders, with Clear Recent                    | File > Open Recent                                        | closes other tabs from the tab menu and lists the folder in Open Recent |
-| Switch to a recent folder from the keyboard                | `⌃R`, Go > Recent Folders…, or `~` in the command bar     | switches folders from the ~ picker                                      |
-| Drop a folder or file on the Dock or the window, Open With | Finder; a file opens its folder first                     | opens a file handed over by the OS (Dock drop, Open With)               |
-| A second launch hands its path to the running window       | automatic; the app holds the single-instance lock         | opens folders and files from the command line, with line:column         |
-| Last folder and theme come back on launch                  | automatic                                                 | none                                                                    |
+| Feature                                                             | How                                                                                                                 | Smoke step                                                               |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Open a folder as the root                                           | `⌘O`, File > Open Folder…, the button on the empty screen                                                           | opens the folder from argv and lists it                                  |
+| A new window, empty or on a folder of its own                       | `⇧⌘N`, File > Open Folder in New Window…, `⌘`-click a recent folder                                                 | opens a folder handed over by the OS in a new window                     |
+| Open one file from anywhere as a tab, folder unchanged              | `⇧⌘O`, File > Open File…                                                                                            | opens a single file from anywhere with Open File                         |
+| The last ten folders, with Clear Recent                             | File > Open Recent                                                                                                  | closes other tabs from the tab menu and lists the folder in Open Recent  |
+| Switch to a recent folder from the keyboard                         | `⌃R`, Go > Recent Folders…, or `~` in the command bar                                                               | switches folders from the ~ picker, then closes the window               |
+| Drop a folder or file on the Dock or the window, Open With          | Finder; a folder gets the window showing it or a new one, a file the window whose folder holds it, else a loose tab | opens a file handed over by the OS (Dock drop, Open With) as a loose tab |
+| A second launch hands its path to the right window                  | automatic; the app holds the single-instance lock                                                                   | opens folders and files from the command line, with line:column          |
+| Every window from the last quit, and the theme, come back on launch | automatic                                                                                                           | none                                                                     |
 
 ## Sidebar tree
 
@@ -99,14 +100,14 @@ Keys are macOS. Menu paths use the item labels from `commands.ts`.
 
 ## Command bar
 
-| Feature                                                         | How                                                                   | Smoke step                              |
-| --------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------- |
-| The title bar is the search bar, folder name as its placeholder | click or Tab into it                                                  | opens the folder from argv and lists it |
-| Fuzzy file open from the workspace index                        | `⌘P`, Go > Go to File…                                                | opens a file from Go to File            |
-| Go to line                                                      | `⌘P` then `:42`                                                       | jumps to a line with :                  |
-| Command palette: every app command plus Monaco's actions        | `⇧⌘P`, Go > Command Palette…, or `⌘P` then `>`                        | runs a command from the > palette       |
-| Recent folders                                                  | `⌃R`, Go > Recent Folders…, or `⌘P` then `~`                          | switches folders from the ~ picker      |
-| Switch to a branch or create one                                | `⇧⌘B` Git > Switch Branch…, `⇧⌘N` Git > New Branch…, or `⌘P` then `@` | none                                    |
+| Feature                                                         | How                                                             | Smoke step                                                 |
+| --------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------- |
+| The title bar is the search bar, folder name as its placeholder | click or Tab into it                                            | opens the folder from argv and lists it                    |
+| Fuzzy file open from the workspace index                        | `⌘P`, Go > Go to File…                                          | opens a file from Go to File                               |
+| Go to line                                                      | `⌘P` then `:42`                                                 | jumps to a line with :                                     |
+| Command palette: every app command plus Monaco's actions        | `⇧⌘P`, Go > Command Palette…, or `⌘P` then `>`                  | runs a command from the > palette                          |
+| Recent folders; `⌘`-click or `⌘↩` opens one in a new window     | `⌃R`, Go > Recent Folders…, or `⌘P` then `~`                    | switches folders from the ~ picker, then closes the window |
+| Switch to a branch or create one                                | `⇧⌘B` Git > Switch Branch…, Git > New Branch…, or `⌘P` then `@` | none                                                       |
 
 ## Search across files
 
@@ -141,7 +142,7 @@ Keys are macOS. Menu paths use the item labels from `commands.ts`.
 | History: the branch's commits, unpushed ones marked with an arrow                              | History tab in the Changes view, Git > History                             | lists history and opens a commit page                          |
 | Commit page: message, author, files with line counts, every diff, context on expand            | click a commit                                                             | lists history and opens a commit page                          |
 | Commit menu: Undo Commit…, Reset to This Commit…, Copy SHA, View on GitHub                     | right-click a commit                                                       | none                                                           |
-| Switch to a local or remote branch, or create one; a dirty tree fails with a clear message     | `⇧⌘B`, `⇧⌘N`, or `@` in the command bar                                    | none                                                           |
+| Switch to a local or remote branch, or create one; a dirty tree fails with a clear message     | `⇧⌘B`, Git > New Branch…, or `@` in the command bar                        | none                                                           |
 | Open on GitHub, Create Pull Request for the current branch                                     | `⌥⌘G`, Git menu                                                            | none                                                           |
 | Git errors land in the status bar as one sentence; credentials are git's own, nothing stored   | automatic                                                                  | none                                                           |
 
@@ -177,15 +178,15 @@ Help > Install 'hypertext' Command in PATH (or `hypertext --install`) puts
 the command on the PATH. It talks to the running app over a socket and starts
 the app when nothing answers.
 
-| Feature                                                         | How                           | Smoke step                                                      |
-| --------------------------------------------------------------- | ----------------------------- | --------------------------------------------------------------- |
-| Open a folder in the running window                             | `hypertext .`                 | opens folders and files from the command line, with line:column |
-| Open a file at a line and column, without switching folders     | `hypertext src/a.ts:42:7`     | opens folders and files from the command line, with line:column |
-| A path that does not exist yet becomes a buffer created on save | `hypertext notes.md`          | creates a file that does not exist yet from the command line    |
-| Read standard input into an untitled buffer                     | `git diff \| hypertext -`     | reads standard input into an untitled buffer                    |
-| Hold the terminal until the tab closes, for core.editor         | `hypertext --wait file.txt`   | --wait keeps the command running until the tab closes           |
-| Select the file in the sidebar                                  | `hypertext --reveal file.txt` | opens folders and files from the command line, with line:column |
-| Usage                                                           | `hypertext --help`            | none                                                            |
+| Feature                                                               | How                           | Smoke step                                                      |
+| --------------------------------------------------------------------- | ----------------------------- | --------------------------------------------------------------- |
+| Open a folder in the window showing it, else a new window             | `hypertext .`                 | opens folders and files from the command line, with line:column |
+| Open a file at a line and column, in the window whose folder holds it | `hypertext src/a.ts:42:7`     | opens folders and files from the command line, with line:column |
+| A path that does not exist yet becomes a buffer created on save       | `hypertext notes.md`          | creates a file that does not exist yet from the command line    |
+| Read standard input into an untitled buffer                           | `git diff \| hypertext -`     | reads standard input into an untitled buffer                    |
+| Hold the terminal until the tab closes, for core.editor               | `hypertext --wait file.txt`   | --wait keeps the command running until the tab closes           |
+| Select the file in the sidebar                                        | `hypertext --reveal file.txt` | opens folders and files from the command line, with line:column |
+| Usage                                                                 | `hypertext --help`            | none                                                            |
 
 ## Default editor
 
@@ -205,15 +206,16 @@ the way back. It cannot be smoke tested: it changes the machine's defaults.
 
 ## Help and the window
 
-| Feature                                                                              | How                                | Smoke step                                        |
-| ------------------------------------------------------------------------------------ | ---------------------------------- | ------------------------------------------------- |
-| Menus, shortcuts, the palette, the cheat sheet, and keycap hints from one list       | `src/shared/commands.ts`           | runs a command from the > palette                 |
-| Keyboard shortcuts sheet                                                             | `⇧⌘/`, Help > Keyboard Shortcuts   | shows and dismisses the keyboard shortcuts sheet  |
-| Keycap hints and an Open Folder button on the empty screen                           | automatic with no folder or no tab | none                                              |
-| Sidebar and editor as inset panels on a window tinted from the theme                 | automatic                          | switches to a light theme and recolors the chrome |
-| Status bar notices for skips and errors: format skipped, binary refused, git said no | automatic                          | refuses a binary file with a status bar notice    |
-| A different Dock icon for development runs                                           | automatic when unpackaged          | none                                              |
-| The renderer runs sandboxed; every file operation is checked against the open folder | automatic                          | none                                              |
+| Feature                                                                                  | How                                | Smoke step                                        |
+| ---------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------- |
+| Menus, shortcuts, the palette, the cheat sheet, and keycap hints from one list           | `src/shared/commands.ts`           | runs a command from the > palette                 |
+| Keyboard shortcuts sheet                                                                 | `⇧⌘/`, Help > Keyboard Shortcuts   | shows and dismisses the keyboard shortcuts sheet  |
+| Keycap hints and an Open Folder button on the empty screen                               | automatic with no folder or no tab | none                                              |
+| Sidebar and editor as inset panels on a window tinted from the theme                     | automatic                          | switches to a light theme and recolors the chrome |
+| Status bar notices for skips and errors: format skipped, binary refused, git said no     | automatic                          | refuses a binary file with a status bar notice    |
+| A different Dock icon for development runs                                               | automatic when unpackaged          | none                                              |
+| The renderer runs sandboxed; every file operation is checked against its window's folder | automatic                          | none                                              |
+| Settings changed in one window apply in the others                                       | automatic                          | none                                              |
 
 ## Left out on purpose
 

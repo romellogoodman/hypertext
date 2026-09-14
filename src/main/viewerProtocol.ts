@@ -2,12 +2,13 @@ import { net, protocol } from 'electron'
 import path from 'path'
 import { pathToFileURL } from 'url'
 import { FILE_SCHEME, mimeType } from '../shared/viewers'
-import { getRoot, insideRoot } from './fs'
+import { insideAnyRoot, rootContaining } from './fs'
 import { showBlob } from './git'
 
 // The `hypertext-file:` scheme: how the renderer shows images and PDFs it
-// is not allowed to read itself. Every request passes the same root check
-// as the file operations in fs.ts; anything outside it is refused. With
+// is not allowed to read itself. A request cannot say which window made it,
+// so it passes if the file is inside any window's folder (or was picked in
+// a dialog); anything outside every open folder is refused. With
 // `?rev=<commit>` the bytes come from git instead of the disk, which is how
 // the diff view shows the old side of a changed image.
 
@@ -26,14 +27,14 @@ export function serveViewerFiles(): void {
     let rev: string | null
     try {
       const url = new URL(request.url)
-      file = insideRoot(decodeURIComponent(url.pathname))
+      file = insideAnyRoot(decodeURIComponent(url.pathname))
       rev = url.searchParams.get('rev')
     } catch {
       return new Response(null, { status: 403 })
     }
     const headers = { 'Content-Type': mimeType(file), 'Cache-Control': 'no-store' }
     if (rev) {
-      const root = getRoot()
+      const root = rootContaining(file)
       if (!root || !REVISION.test(rev) || !file.startsWith(root + path.sep)) {
         return new Response(null, { status: 403 })
       }

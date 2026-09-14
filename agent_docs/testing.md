@@ -56,6 +56,15 @@ const page = await app.firstWindow()
   `app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('save').click())`.
   This is more reliable than synthesizing keyboard shortcuts, which the OS
   menu may or may not intercept.
+- **Several windows**: the menu sends to the focused window, which
+  Playwright does not control once there are two. The smoke's `command(page,
+id)` sends `menu-action` straight to a page's window through
+  `app.browserWindow(page)`; use it for anything after a second window
+  exists. A window the app opens on its own (a folder handed over, `hypertext
+  <dir>`) is caught with `app.waitForEvent('window')` set up before the
+  trigger; `app.windows()` lists the rest, and `inAnyWindow(fn)` races a
+  condition across them for requests with no path to route by (`hypertext
+  -`). Close one through its BrowserWindow handle and poll `app.windows()`.
 - **Tab menu choices** are injected the same way with `tab-action`
   (`{ action: 'close-others', path, groupId }`); the group id is the
   `data-group` attribute on `.editor-group`.
@@ -127,7 +136,8 @@ after a quit; the hot exit step does exactly that. Quit through Electron so
 the close flush runs: `app.evaluate(({ app }) => app.quit())`, then await
 `app.waitForEvent('close')` before launching again with the same
 `HYPERTEXT_USER_DATA`, which holds the backups (`backups/*.json`), the
-layout, and settings. Backups appear about half a second after a buffer turns
+layout, settings, and `open-windows.json`; relaunching with the fixture on
+argv skips that session file, so one window comes back. Backups appear about half a second after a buffer turns
 dirty; poll the directory rather than waiting a fixed time.
 
 ## The command line

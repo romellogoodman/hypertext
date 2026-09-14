@@ -2,15 +2,24 @@ import { BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import { COMMANDS, type Command, type CommandId, type MenuName } from '../shared/commands'
 import { clearRecent, recentFolders, tildify } from './recent'
+import { createWindow } from './windows'
 
+// Commands go to the focused window's renderer. With every window closed
+// (macOS keeps the app running), New Window is the one that still works.
 function sendToRenderer(id: CommandId): void {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
-  win?.webContents.send('menu-action', id)
+  if (win) win.webContents.send('menu-action', id)
+  else if (id === 'new-window') createWindow()
 }
 
-function sendOpenPath(target: string): void {
+/** A recent folder replaces the current window's; with Cmd held it gets a window of its own. */
+function openRecent(target: string, event: Electron.KeyboardEvent): void {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
-  win?.webContents.send('open-path', target)
+  if (!win || (process.platform === 'darwin' ? event.metaKey : event.ctrlKey)) {
+    createWindow({ initialPath: target })
+    return
+  }
+  win.webContents.send('open-path', target)
 }
 
 /** File > Open Recent, rebuilt whenever the list changes. */
@@ -18,7 +27,7 @@ function recentSubmenu(): MenuItemConstructorOptions {
   const folders = recentFolders()
   const items: MenuItemConstructorOptions[] = folders.map((folder) => ({
     label: tildify(folder),
-    click: () => sendOpenPath(folder)
+    click: (_item, _win, event) => openRecent(folder, event)
   }))
   if (items.length) items.push({ type: 'separator' })
   items.push({

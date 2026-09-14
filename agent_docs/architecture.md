@@ -12,6 +12,39 @@ JavaScript contexts, each with its own entry and tsconfig:
 `src/shared/types.ts` is included by both tsconfigs and holds the types every
 side agrees on. It must stay free of runtime imports.
 
+## Windows
+
+Every window is one folder (or none) with its own `Workspace`. The
+registry lives in `src/main/windows.ts`: `createWindow()` makes the
+`BrowserWindow`, its Workspace (events go to that window only), and an
+entry keyed by the WebContents id that records the root once the renderer
+opens one, the `initialPath` the window was created for, and whether it is
+waiting for the `hypertext` command. Every IPC handler looks its window up
+by `event.sender`, so `src/main/fs.ts` keeps a root per window, git
+handlers ask `repoRoot(sender)`, and search cancels are per sender. Git's
+focus refresh goes to the focused window's Workspace, and a settings change
+from one window is pushed to the others as `settings-changed`.
+
+Routing (`openPathInWindow`): a folder goes to the window already showing
+it, else an empty window, else a new one; a file goes to the window whose
+folder contains it, else the focused window as a loose tab; with no window
+at all a new window opens the file's folder around it. The `hypertext`
+command uses the same rules through `windowForCli`. Open Folder (`⌘O`) and
+a plain pick in Open Recent or the `~` picker still replace the current
+window's folder; `⇧⌘N` New Window, File > Open Folder in New Window…, and
+`⌘`-clicking a recent folder give it a window of its own. The menu sends
+commands to the focused window, and New Window is the one command that
+still works from the menu with every window closed.
+
+`userData/open-windows.json` lists the roots open at the last quit, written
+whenever a window opens a folder or closes (not while quitting, so the set
+survives the windows closing one by one). A launch with no path reopens
+every one; a launch with a path routes it and skips the session. The file
+is missing on the first run after this arrived, where the newest recent
+folder stands in for the old `lastFolder` key. Two windows may show the
+same folder; each has its own tabs, and the layout saved per folder is
+whichever closed last.
+
 ## Data flow
 
 1. The renderer calls `window.api.*` (typed by `HypertextApi` in
@@ -96,14 +129,17 @@ and not Cmd+Alt+Arrow (Add Cursor Above/Below). Menu clicks send a
 ## Paths from outside
 
 `open-file` (Dock drops, Finder's Open With), a plain launch with a path, and
-a second launch while the app runs (`second-instance`) all end up in the
-renderer's `openPath()`: a directory becomes the root; a file opens as a
-tab, switching to its parent folder first if it is not inside the current
-root. Before the window exists the path waits in `pendingPath` and is
-returned by `initial-path`. The `hypertext` command has its own section
-below and different file semantics. Drops onto the window are caught in the
+a second launch while the app runs (`second-instance`) all go through
+`openPathInWindow` in `src/main/windows.ts` (see "Windows") and reach the
+chosen renderer's `openPath()` as `open-path`, or as that window's
+`initial-path` when the window was made for it: a directory becomes the
+root; a file opens as a tab, a loose one when it is outside the folder, and
+with no folder open its parent folder opens first. Before the app is ready
+the path waits in `pendingPath`. Drops onto the window are caught in the
 capture phase of `drop` so Monaco's text-drop handling does not see them;
-`webUtils.getPathForFile` in the preload turns the File into a path.
+`webUtils.getPathForFile` in the preload turns the File into a path, and
+`inspect-path` records a dropped file with `allowPath` so it opens without
+switching folders.
 
 ## Files that change on disk
 
@@ -138,7 +174,8 @@ Close All (sent back as `tab-action`, handled by `closeTabs` in `App.tsx`,
 which asks once about unsaved buffers no other group shows) plus Reveal and
 Copy Path, which finish in main. `src/main/recent.ts` keeps the last ten
 folders in `userData/recent-folders.json`; `open-folder` adds to it and
-rebuilds the menu, whose File > Open Recent submenu sends `open-path`. The
+rebuilds the menu, whose File > Open Recent submenu sends `open-path` to
+the focused window, or creates a window when `⌘` is held. The
 same list feeds the command bar's `~` picker (see "Renderer state").
 Open File (`open-file-dialog`) shows the native picker and records the
 choice with `allowPath`, so a file outside the root opens as a tab without
@@ -224,12 +261,15 @@ path is clean or closed. Main's `close` handler on the window prevents the
 first close, sends `flush-backups`, and lets the second close through when
 the renderer answers `backups-flushed` or after 1.5 s, whichever comes first.
 Because preventing that close cancels a `Cmd+Q`, `before-quit` sets a flag
-and the window's `closed` handler calls `app.quit()` again. The old
+and each window's `closed` handler calls `app.quit()` again. The old
 `beforeunload` discard prompt is gone; closing a tab still asks.
 
 On boot, after the folder and its layout are back, `restoreBackups` reads
-`list-backups` (main records file paths with `allowPath` so ones outside the
-root open too), and for each calls `buffers.restore(path, content, base)`:
+`list-backups`, which hands each window the backups of files inside its
+folder, and the oldest window the untitled buffers and files in no open
+folder, so several windows restore between them without duplicates (main
+records file paths with `allowPath` so ones outside the root open too).
+For each it calls `buffers.restore(path, content, base)`:
 the model is created from the disk text (or '' for untitled) and the backup
 applied on top as a minimal edit, so the tab comes back dirty with the disk
 version as its saved state, and undo works. Paths not already in the layout
@@ -248,18 +288,20 @@ own app. If nothing is listening it spawns the app with `--from-cli` and
 retries.
 
 `src/main/cliServer.ts` classifies each path (directory, file, or missing;
-files get `allowPath`) and sends `cli-open` to the renderer once it has said
+files get `allowPath`), picks the window with `windowForCli` (see
+"Windows"), and sends `cli-open` to that renderer once it has said
 `renderer-ready`. The `onCliOpen` effect in `App.tsx` does the opening:
-folders become the root, files open in the current window (unlike a Dock
-drop, no folder switch; with no folder open, the file's folder opens first),
+folders become the root, files open in that window (no folder switch; with
+no folder open, the file's folder opens first),
 a missing path is an empty buffer created on save, piped text is an untitled
 buffer, `line:col` waits in `pendingPositionRef` until the editor shows the
 model. It answers `cli-opened` with the paths used; `--wait` then holds the
-socket until those paths leave the tab set the renderer reports through
-`open-paths`. `--from-cli` makes boot skip the last folder and defer the hot
-exit restore until that first request. `requestSingleInstanceLock` keeps one
+socket until those paths leave the tab set every renderer reports through
+`open-paths`. `--from-cli` makes boot open one window that shows nothing
+and defers its hot exit restore until that first request; the session is
+not reopened. `requestSingleInstanceLock` keeps one
 app per user data directory; a second plain launch goes through
-`second-instance` and `openPath`.
+`second-instance` and `openPathInWindow`.
 
 ## Default editor
 
@@ -422,16 +464,19 @@ methods of `HypertextApi`. Where the rules came from is in
 
 ## Security boundary
 
-`src/main/fs.ts` keeps a single `root` and rejects any path outside it,
-except paths the user picked in a native dialog (`allowPath`). The root is
-set only by the `open-folder` handler. Every read or write the
-renderer can request goes through `assertInsideRoot` there (including
-`replace-in-files`, which checks each path before `src/main/search.ts`
-rewrites it). The workspace and search modules read on their own, but only
-below the root they were opened with. Git handlers take root-relative paths
-and check each one the same way before git sees it, and the viewer scheme's
-`?rev=` serves a blob only for a file inside the root. Adding a file
-operation means adding it to `fs.ts` first, then to `HypertextApi`.
+`src/main/fs.ts` keeps a root per window and rejects any path outside the
+requesting window's, except paths the user picked in a native dialog or
+handed over from the OS (`allowPath`). A root is set only by the
+`open-folder` handler, from the window that called it. Every read or write
+the renderer can request goes through `assertInsideRoot` there with the
+sender (including `replace-in-files`, which checks each path before
+`src/main/search.ts` rewrites it). The workspace and search modules read on
+their own, but only below the root they were opened with. Git handlers take
+root-relative paths and check each one the same way before git sees it.
+The viewer scheme cannot tell windows apart, so it accepts a file inside
+any open window's folder (`insideAnyRoot`), and its `?rev=` serves a blob
+only from the root that contains the file. Adding a file operation means
+adding it to `fs.ts` first, then to `HypertextApi`.
 
 Files over 20 MB and files with a null byte in the first 8 KB are refused
 with an error; the renderer shows the message in the status bar. Images and
@@ -517,9 +562,11 @@ with a handful of `useState` hooks rather than a store.
   arrive when the lazy tokens provider resolves. Only the theme effect and the
   command palette's editor actions need `runtime`.
 - UI state persists in `localStorage` under the `hypertext.` prefix through
-  `lib/storage.ts`: `theme`, `lastFolder`, `sidebar` (visible/hidden),
-  `sidebarWidth`, and `layout:<root>` per folder. Editor settings are not
-  here; they are the JSON file described in "Settings and indentation".
+  `lib/storage.ts`: `theme`, `sidebar` (visible/hidden), `sidebarWidth`,
+  and `layout:<root>` per folder. localStorage is shared by every window,
+  which is why the folders to reopen live in main's session file instead
+  (see "Windows"). Editor settings are not here; they are the JSON file
+  described in "Settings and indentation".
 
 The watcher keeps the tree, index, git status, and open buffers current (see
 "Files that change on disk").

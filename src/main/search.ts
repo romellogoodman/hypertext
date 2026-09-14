@@ -146,10 +146,12 @@ class SearchPool {
 }
 
 const pool = new SearchPool()
-let active: { id: number; cancelled: boolean } | null = null
+/** The running search per window, keyed by WebContents id. */
+const active = new Map<number, { id: number; cancelled: boolean }>()
 
-export function cancelSearch(id?: number): void {
-  if (active && (id === undefined || active.id === id)) active.cancelled = true
+export function cancelSearch(sender: WebContents, id?: number): void {
+  const current = active.get(sender.id)
+  if (current && (id === undefined || current.id === id)) current.cancelled = true
 }
 
 export function shutdownSearch(): void {
@@ -167,9 +169,9 @@ export async function runSearch(
   files: readonly string[],
   request: SearchRequest
 ): Promise<void> {
-  cancelSearch()
+  cancelSearch(sender)
   const state = { id: request.id, cancelled: false }
-  active = state
+  active.set(sender.id, state)
   const done: SearchDone = {
     id: request.id,
     fileCount: 0,
@@ -217,7 +219,7 @@ export async function runSearch(
   }
   done.cancelled = state.cancelled
   if (!state.cancelled) flush()
-  if (active === state) active = null
+  if (active.get(sender.id) === state) active.delete(sender.id)
   if (!sender.isDestroyed()) sender.send('search-done', done)
 }
 

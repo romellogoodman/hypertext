@@ -253,6 +253,12 @@ export interface HypertextApi {
   confirmOverwrite(name: string): OverwriteChoice
   /** Open a folder. With no argument, shows the native picker. Returns null if cancelled. */
   openFolder(path?: string): Promise<OpenFolderResult | null>
+  /** A new window, empty or opening `folder`. */
+  newWindow(folder?: string): Promise<void>
+  /** The native folder picker, then a new window on the choice. */
+  openFolderInNewWindow(): Promise<void>
+  /** Settings saved from another window. */
+  onSettingsChanged(callback: (settings: Settings) => void): () => void
   /** Recently opened folders that still exist, newest first. */
   recentFolders(): Promise<RecentFolder[]>
   readDir(path: string): Promise<DirEntry[]>

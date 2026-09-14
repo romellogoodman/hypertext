@@ -12,16 +12,18 @@ import type {
   TabAction,
   TabTarget
 } from '../shared/types'
-import { getRoot } from './fs'
 
 // Native right-click menu for the file tree. Items main can finish on its
 // own (reveal, terminal, copy) run here; the rest go back to the renderer as
 // a ContextAction because they need the tree (inline inputs) or open tabs.
-export function showContextMenu(win: BrowserWindow, target: ContextTarget): void {
+export function showContextMenu(
+  win: BrowserWindow,
+  root: string | null,
+  target: ContextTarget
+): void {
   const send = (action: ContextAction['action'], actionPath: string): void =>
     win.webContents.send('context-action', { action, path: actionPath } satisfies ContextAction)
   const directory = target.isDirectory ? target.path : path.dirname(target.path)
-  const root = getRoot()
   const isMac = process.platform === 'darwin'
   const shortcut = (
     accelerator: string
@@ -89,7 +91,7 @@ export function showContextMenu(win: BrowserWindow, target: ContextTarget): void
 }
 
 /** Right-click on a tab. Closing variants go back to the renderer, which owns the groups. */
-export function showTabMenu(win: BrowserWindow, target: TabTarget): void {
+export function showTabMenu(win: BrowserWindow, root: string | null, target: TabTarget): void {
   const send = (action: TabAction['action']): void =>
     win.webContents.send('tab-action', {
       action,
@@ -97,7 +99,6 @@ export function showTabMenu(win: BrowserWindow, target: TabTarget): void {
       groupId: target.groupId
     } satisfies TabAction)
   const isFile = !target.path.startsWith('untitled:')
-  const root = getRoot()
   const template: MenuItemConstructorOptions[] = [
     { label: 'Close', click: () => send('close') },
     { label: 'Close Others', click: () => send('close-others') },

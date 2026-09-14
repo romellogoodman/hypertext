@@ -28,8 +28,12 @@ java`), the folders above the open file open on their own, and you can
   that edits open tabs undoably and rewrites the rest on disk.
 - **Right-click** any file or folder: New File, New Folder, Reveal in Finder,
   Open in Terminal, Find in Folder, Copy Path, Rename, Delete (to the Trash).
-- **Drop a folder or file** on the Dock icon or the window to open it. A file
-  opens its containing folder first.
+- **Drop a folder or file** on the Dock icon or the window to open it. A
+  folder gets the window already showing it or a new one; a file goes to the
+  window whose folder holds it, or opens as a loose tab.
+- **Windows**: `⇧⌘N` opens a new window, File > Open Folder in New Window…
+  picks a folder for one, and `⌘`-clicking a recent folder does the same.
+  Every window open at quit comes back on the next launch.
 - **Files that change on disk** reload if you have no edits. If you do, the
   tab gets a warning and saving asks whether to overwrite or reload.
 - **Git status** in the tree: modified, added, and untracked files are
@@ -125,7 +129,7 @@ Help > Install 'hypertext' Command in PATH puts a `hypertext` command on
 your PATH (Homebrew's bin if it is there, else `~/.local/bin`). Then:
 
 ```bash
-hypertext .                  # open this folder in the running window
+hypertext .                  # open this folder in its window, or a new one
 hypertext src/index.ts:42:7  # open a file at a line and column
 hypertext notes.md           # a file that does not exist yet, created on save
 git diff | hypertext -       # read standard input into an untitled buffer
@@ -134,8 +138,9 @@ hypertext --reveal file.txt  # and select it in the sidebar
 ```
 
 `git config --global core.editor "hypertext --wait"` makes it your git
-editor. A file from another folder opens in the current window without
-switching folders; with no folder open, its folder opens first.
+editor. A file goes to the window whose folder holds it, else the focused
+window without switching folders; with no folder open, its folder opens
+first.
 `hypertext --help` lists the rest.
 
 ## Running from source

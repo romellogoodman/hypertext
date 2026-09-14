@@ -212,6 +212,7 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => {
     window.api.getSettings().then(setSettings, () => {})
+    return window.api.onSettingsChanged(setSettings)
   }, [])
 
   useEffect(() => {
@@ -324,7 +325,6 @@ export default function App(): React.JSX.Element {
         setRoot(result.root)
         setEntries(result.entries)
         setTreeKey((key) => key + 1)
-        saveSetting('lastFolder', result.root)
         const restored = await restoreLayout(result.root)
         if (rootRef.current === result.root) {
           if (restored) setLayout(restored)
@@ -336,7 +336,6 @@ export default function App(): React.JSX.Element {
         setNotice(
           path ? `Couldn't reopen ${basename(path)}: ${errorMessage(error)}` : errorMessage(error)
         )
-        if (path) saveSetting('lastFolder', null)
       }
     },
     [restoreLayout]
@@ -521,14 +520,15 @@ export default function App(): React.JSX.Element {
   }, [searchRequest])
 
   // A path from the OS, the command line, or a drop: folders open as the
-  // root; files open as a tab, switching folders first if they live elsewhere.
+  // root; files open as a tab. A file from elsewhere opens as a loose tab
+  // when a folder is already open, and brings its folder along when none is.
   const openPath = useCallback(
     async (path: string) => {
       const kind = await window.api.inspectPath(path)
       if (kind === 'directory') {
         await openFolder(path)
       } else if (kind === 'file') {
-        if (!isInside(rootRef.current, path)) {
+        if (!rootRef.current) {
           await openFolder(dirname(path))
           if (rootRef.current !== dirname(path)) return
         }
@@ -540,9 +540,10 @@ export default function App(): React.JSX.Element {
     [openFolder, openFile]
   )
 
-  // Open what we were launched with, or the last folder, without waiting for
-  // Monaco's runtime: the tree needs neither Monaco nor Shiki. The ref guards
-  // the dev double-mount.
+  // Open what this window was made for (main says: a folder from the last
+  // session, a path from the OS, or nothing) without waiting for Monaco's
+  // runtime: the tree needs neither Monaco nor Shiki. The ref guards the dev
+  // double-mount.
   // Bring back what was unsaved at the last quit: untitled buffers and edits
   // to files, each as a dirty tab over the current disk contents.
   const backedUpRef = useRef(new Set<string>())
@@ -597,11 +598,10 @@ export default function App(): React.JSX.Element {
     bootedRef.current = true
     Promise.all([window.api.getInitialPath(), window.api.launchedFromCli()]).then(
       async ([initial, fromCli]) => {
-        // Started by the `hypertext` command: it says what to open, so do not
-        // flash the last folder first. Backups come back after its request.
+        // Started by the `hypertext` command: it says what to open, so show
+        // nothing first. Backups come back after its request.
         if (!fromCli) {
-          const target = initial ?? loadSetting('lastFolder')
-          if (target) await openPath(target)
+          if (initial) await openPath(initial)
           restoredRef.current = true
           await restoreBackups()
         }
@@ -1743,6 +1743,12 @@ export default function App(): React.JSX.Element {
         case 'recent-folders':
           openBar('~')
           break
+        case 'new-window':
+          void window.api.newWindow()
+          break
+        case 'open-folder-new-window':
+          void window.api.openFolderInNewWindow()
+          break
         case 'keyboard-shortcuts':
           setSheetOpen((open) => !open)
           break
@@ -1988,7 +1994,9 @@ export default function App(): React.JSX.Element {
             onOpen={() => openBar('')}
             onClose={closeBar}
             onOpenFile={(relative) => void openFile(root ? `${root}/${relative}` : relative)}
-            onOpenFolder={(path) => void openFolder(path)}
+            onOpenFolder={(path, newWindow) =>
+              void (newWindow ? window.api.newWindow(path) : openFolder(path))
+            }
             onGotoLine={gotoLine}
             onCheckout={checkoutBranch}
             onCreateBranch={createBranch}

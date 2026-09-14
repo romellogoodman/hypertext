@@ -30,7 +30,8 @@ interface Props {
   onOpen: () => void
   onClose: () => void
   onOpenFile: (relativePath: string) => void
-  onOpenFolder: (path: string) => void
+  /** With `newWindow`, the folder gets a window of its own (Cmd held on the pick). */
+  onOpenFolder: (path: string, newWindow: boolean) => void
   onGotoLine: (line: number) => void
   onCheckout: (branch: string) => void
   onCreateBranch: (name: string) => void
@@ -183,9 +184,9 @@ function OpenBar({
     listRef.current?.children[selected]?.scrollIntoView({ block: 'nearest' })
   }, [selected, items])
 
-  function choose(item: Item): void {
+  function choose(item: Item, modifier = false): void {
     if (item.kind === 'file') onOpenFile(item.path)
-    else if (item.kind === 'folder') onOpenFolder(item.folder.path)
+    else if (item.kind === 'folder') onOpenFolder(item.folder.path, modifier)
     else if (item.kind === 'branch') {
       if (!item.branch.current) onCheckout(item.branch.name)
     } else if (item.kind === 'new-branch') onCreateBranch(item.name)
@@ -203,7 +204,7 @@ function OpenBar({
     } else if (event.key === 'Enter') {
       event.preventDefault()
       const item = items[selected]
-      if (item) choose(item)
+      if (item) choose(item, event.metaKey || event.ctrlKey)
     } else if (event.key === 'Escape') {
       event.preventDefault()
       onClose()
@@ -248,7 +249,7 @@ function OpenBar({
             className: `command-result${isSelected ? ' selected' : ''}`,
             onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
             onMouseEnter: () => setSelected(index),
-            onClick: () => choose(item)
+            onClick: (event: React.MouseEvent) => choose(item, event.metaKey || event.ctrlKey)
           }
           if (item.kind === 'file') {
             const badge = badgeFor(basename(item.path))

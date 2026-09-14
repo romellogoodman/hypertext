@@ -4,7 +4,9 @@
 
 export type CommandId =
   | 'new-untitled'
+  | 'new-window'
   | 'open-folder'
+  | 'open-folder-new-window'
   | 'open-file'
   | 'save'
   | 'save-as'
@@ -62,7 +64,15 @@ export interface Command {
 
 export const COMMANDS: readonly Command[] = [
   { id: 'new-untitled', label: 'New File', accelerator: 'CmdOrCtrl+N', menu: 'file', group: 1 },
+  {
+    id: 'new-window',
+    label: 'New Window',
+    accelerator: 'CmdOrCtrl+Shift+N',
+    menu: 'file',
+    group: 1
+  },
   { id: 'open-folder', label: 'Open Folder…', accelerator: 'CmdOrCtrl+O', menu: 'file', group: 1 },
+  { id: 'open-folder-new-window', label: 'Open Folder in New Window…', menu: 'file', group: 1 },
   {
     id: 'open-file',
     label: 'Open File…',
@@ -225,13 +235,7 @@ export const COMMANDS: readonly Command[] = [
     menu: 'git',
     group: 4
   },
-  {
-    id: 'new-branch',
-    label: 'New Branch…',
-    accelerator: 'Shift+CmdOrCtrl+N',
-    menu: 'git',
-    group: 4
-  },
+  { id: 'new-branch', label: 'New Branch…', menu: 'git', group: 4 },
   {
     id: 'open-on-github',
     label: 'Open on GitHub',

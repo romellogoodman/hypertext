@@ -1,15 +1,21 @@
-import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
-import { basename, join, resolve } from 'path'
+import { app, shell, BrowserWindow, ipcMain, dialog, type WebContents } from 'electron'
+import { basename, join, resolve, sep } from 'path'
 import { statSync } from 'fs'
 import { writeFile } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
-import icon from '../../resources/icon.png?asset'
 import iconDev from '../../resources/icon-dev.png?asset'
 import { installMenu } from './menu'
-import { COMMANDS } from '../shared/commands'
 import * as store from './fs'
-import { log } from './log'
-import { Workspace } from './workspace'
+import {
+  allWindows,
+  createWindow,
+  loadSession,
+  openPathInWindow,
+  setWindowRoot,
+  windowFor,
+  windowForCli,
+  workspaceFor
+} from './windows'
 import * as git from './git'
 import {
   showChangeMenu,
@@ -36,113 +42,6 @@ import {
 import type { SearchRequest } from '../shared/search'
 import type { ChangeTarget, CommitTarget, FormatRequest, GitChange } from '../shared/types'
 
-const workspace = new Workspace((event) => {
-  for (const win of BrowserWindow.getAllWindows()) win.webContents.send('workspace-event', event)
-})
-
-// Control-only accelerators (Ctrl with no Cmd), parsed from the command
-// list. macOS consumes Control+letter as a Cocoa text-editing key binding
-// before Chromium makes a DOM keydown, so these reach neither a renderer
-// keydown listener nor the native menu; before-input-event is the one place
-// they surface. Deriving them here means the next Control-only shortcut is
-// handled the moment it is added to the list.
-const CONTROL_ONLY_SHORTCUTS = COMMANDS.filter(
-  (command) =>
-    command.accelerator?.includes('Ctrl') &&
-    !command.accelerator.includes('Cmd') &&
-    !command.accelerator.includes('Command')
-).map((command) => {
-  const parts = command.accelerator!.split('+')
-  return {
-    id: command.id,
-    key: parts[parts.length - 1].toLowerCase(),
-    shift: parts.includes('Shift'),
-    alt: parts.includes('Alt') || parts.includes('Option')
-  }
-})
-
-function createWindow(): BrowserWindow {
-  const mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    minWidth: 640,
-    minHeight: 400,
-    show: false,
-    backgroundColor: '#1e1e1e',
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    trafficLightPosition: { x: 14, y: 13 },
-    autoHideMenuBar: true,
-    ...(process.platform === 'linux' ? { icon: is.dev ? iconDev : icon } : {}),
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      // The preload only uses contextBridge, ipcRenderer, and webUtils, all
-      // available to sandboxed preloads. Costs about 50 ms of load time.
-      sandbox: true
-    }
-  })
-
-  mainWindow.on('ready-to-show', () => mainWindow.show())
-
-  // Dispatch Control-only shortcuts from here, the one layer macOS lets them
-  // reach (see CONTROL_ONLY_SHORTCUTS). preventDefault also stops the native
-  // menu from firing them a second time where it otherwise would. Cmd-based
-  // accelerators reach the page and stay with the menu, or the renderer for
-  // Cmd+B. We match but never preventDefault a non-shortcut Control combo, so
-  // Monaco's own Ctrl+A/E/K editing bindings pass through untouched.
-  mainWindow.webContents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown' || !input.control || input.meta) return
-    const key = input.key.toLowerCase()
-    const match = CONTROL_ONLY_SHORTCUTS.find(
-      (shortcut) =>
-        shortcut.key === key && shortcut.shift === input.shift && shortcut.alt === input.alt
-    )
-    if (!match) return
-    event.preventDefault()
-    mainWindow.webContents.send('menu-action', match.id)
-  })
-
-  // Hot exit: before the window goes, give the renderer one chance to write
-  // its last backups (see backups.ts). The second close, after `flushed`,
-  // proceeds normally. A stuck renderer cannot hold the window for more than
-  // a moment.
-  let flushed = false
-  mainWindow.on('close', (event) => {
-    if (flushed) return
-    event.preventDefault()
-    const finish = (): void => {
-      if (flushed) return
-      flushed = true
-      ipcMain.removeListener('backups-flushed', onFlushed)
-      if (!mainWindow.isDestroyed()) mainWindow.close()
-    }
-    const onFlushed = (message: Electron.IpcMainEvent): void => {
-      if (message.sender === mainWindow.webContents) finish()
-    }
-    ipcMain.on('backups-flushed', onFlushed)
-    setTimeout(finish, 1500)
-    mainWindow.webContents.send('flush-backups')
-  })
-  mainWindow.on('closed', () => {
-    if (quitting) app.quit()
-  })
-
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
-    return { action: 'deny' }
-  })
-
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
-  }
-  return mainWindow
-}
-
-function windowForRequests(): BrowserWindow {
-  return BrowserWindow.getAllWindows()[0] ?? createWindow()
-}
-
 // `hypertext <dir or file>` opens that path on launch. Positional arguments
 // start with the app path when running unpackaged (`electron . <dir>`);
 // switches such as --inspect can appear anywhere, so they are dropped first.
@@ -162,18 +61,14 @@ function pathFromArgv(argv = process.argv, cwd = process.cwd()): string | null {
 }
 
 // macOS hands us paths through `open-file` (Dock drops, Finder's Open With).
-// Before the window exists they are held here and picked up at boot.
+// Before the app is ready they are held here and routed at boot.
 let pendingPath: string | null = null
+let booted = false
 
 app.on('open-file', (event, filePath) => {
   event.preventDefault()
-  const win = BrowserWindow.getAllWindows()[0]
-  if (win) {
-    win.webContents.send('open-path', filePath)
-    win.focus()
-  } else {
-    pendingPath = filePath
-  }
+  if (booted) openPathInWindow(filePath)
+  else pendingPath = filePath
 })
 
 /** The app bundle to point the command line and Launch Services at: this one when packaged, the installed copy in development. */
@@ -203,8 +98,9 @@ async function confirm(
   return result.response === 0
 }
 
-/** The open repository's root, for git handlers. */
-function repoRoot(): string {
+/** The sender's open repository root, for git handlers. */
+function repoRoot(sender: WebContents): string {
+  const workspace = workspaceFor(sender)
   const root = workspace.currentRoot
   if (!root) throw new Error('No folder is open')
   if (!workspace.gitDir) throw new Error('This folder is not a git repository')
@@ -217,9 +113,9 @@ function checkSha(sha: unknown): string {
 }
 
 /** A root-relative path from the renderer, checked like any file operation. */
-function checkRel(root: string, rel: unknown): string {
+function checkRel(sender: WebContents, root: string, rel: unknown): string {
   if (typeof rel !== 'string' || !rel) throw new Error('Bad path')
-  store.insideRoot(join(root, rel))
+  store.insideRoot(sender, join(root, rel))
   return rel
 }
 
@@ -234,52 +130,57 @@ async function gitCall<T>(work: () => Promise<T>): Promise<T> {
 }
 
 function registerGitIpc(): void {
-  ipcMain.on('git-refresh', () => void workspace.refreshGit())
-  ipcMain.handle('git-working-diff', (_event, rel: string, oldPath?: string) =>
+  ipcMain.on('git-refresh', (event) => void workspaceFor(event.sender).refreshGit())
+  ipcMain.handle('git-working-diff', (event, rel: string, oldPath?: string) =>
     gitCall(() => {
-      const root = repoRoot()
+      const root = repoRoot(event.sender)
       return git.workingDiff(
         root,
-        checkRel(root, rel),
-        oldPath === undefined ? undefined : checkRel(root, oldPath)
+        checkRel(event.sender, root, rel),
+        oldPath === undefined ? undefined : checkRel(event.sender, root, oldPath)
       )
     })
   )
-  ipcMain.handle('git-log', (_event, skip: number, limit: number) =>
+  ipcMain.handle('git-log', (event, skip: number, limit: number) =>
     gitCall(() =>
-      git.log(repoRoot(), Math.max(0, Number(skip) || 0), Math.min(500, Number(limit) || 100))
+      git.log(
+        repoRoot(event.sender),
+        Math.max(0, Number(skip) || 0),
+        Math.min(500, Number(limit) || 100)
+      )
     )
   )
-  ipcMain.handle('git-commit-detail', (_event, sha: string) =>
-    gitCall(() => git.commitDetail(repoRoot(), checkSha(sha)))
+  ipcMain.handle('git-commit-detail', (event, sha: string) =>
+    gitCall(() => git.commitDetail(repoRoot(event.sender), checkSha(sha)))
   )
-  ipcMain.handle('git-commit-file', (_event, sha: string, rel: string, oldPath?: string) =>
+  ipcMain.handle('git-commit-file', (event, sha: string, rel: string, oldPath?: string) =>
     gitCall(() => {
-      const root = repoRoot()
+      const root = repoRoot(event.sender)
       return git.commitFileDiff(
         root,
         checkSha(sha),
-        checkRel(root, rel),
-        oldPath === undefined ? undefined : checkRel(root, oldPath)
+        checkRel(event.sender, root, rel),
+        oldPath === undefined ? undefined : checkRel(event.sender, root, oldPath)
       )
     })
   )
-  ipcMain.handle('git-commit', (_event, message: string, paths: string[]) =>
+  ipcMain.handle('git-commit', (event, message: string, paths: string[]) =>
     gitCall(async () => {
-      const root = repoRoot()
+      const root = repoRoot(event.sender)
       if (!Array.isArray(paths)) throw new Error('Bad path list')
       const sha = await git.commit(
         root,
         String(message),
-        paths.map((rel) => checkRel(root, rel))
+        paths.map((rel) => checkRel(event.sender, root, rel))
       )
-      void workspace.refreshGit()
+      void workspaceFor(event.sender).refreshGit()
       return sha
     })
   )
   ipcMain.handle('git-undo-commit', (event) =>
     gitCall(async () => {
-      const root = repoRoot()
+      const workspace = workspaceFor(event.sender)
+      const root = repoRoot(event.sender)
       const win = BrowserWindow.fromWebContents(event.sender)
       if (workspace.currentGit.changes.length > 0) {
         const ok = await confirm(win, {
@@ -300,7 +201,8 @@ function registerGitIpc(): void {
   )
   ipcMain.handle('git-reset-to-commit', (event, sha: string) =>
     gitCall(async () => {
-      const root = repoRoot()
+      const workspace = workspaceFor(event.sender)
+      const root = repoRoot(event.sender)
       const id = checkSha(sha)
       const win = BrowserWindow.fromWebContents(event.sender)
       const ok = await confirm(win, {
@@ -320,11 +222,12 @@ function registerGitIpc(): void {
   )
   ipcMain.handle('git-discard', (event, changes: GitChange[]) =>
     gitCall(async () => {
-      const root = repoRoot()
+      const workspace = workspaceFor(event.sender)
+      const root = repoRoot(event.sender)
       if (!Array.isArray(changes) || changes.length === 0) return false
       for (const change of changes) {
-        checkRel(root, change.path)
-        if (change.oldPath !== undefined) checkRel(root, change.oldPath)
+        checkRel(event.sender, root, change.path)
+        if (change.oldPath !== undefined) checkRel(event.sender, root, change.oldPath)
       }
       const win = BrowserWindow.fromWebContents(event.sender)
       const ok = await confirm(win, {
@@ -344,56 +247,60 @@ function registerGitIpc(): void {
       return true
     })
   )
-  ipcMain.handle('git-push', () =>
+  ipcMain.handle('git-push', (event) =>
     gitCall(async () => {
-      const message = await git.push(repoRoot(), workspace.currentGit)
+      const workspace = workspaceFor(event.sender)
+      const message = await git.push(repoRoot(event.sender), workspace.currentGit)
       void workspace.refreshGit()
       return { message }
     })
   )
-  ipcMain.handle('git-pull', () =>
+  ipcMain.handle('git-pull', (event) =>
     gitCall(async () => {
-      const message = await git.pull(repoRoot(), workspace.currentGit)
+      const workspace = workspaceFor(event.sender)
+      const message = await git.pull(repoRoot(event.sender), workspace.currentGit)
       void workspace.refreshGit()
       return { message }
     })
   )
-  ipcMain.handle('git-fetch', () =>
+  ipcMain.handle('git-fetch', (event) =>
     gitCall(async () => {
-      const message = await git.fetch(repoRoot())
-      void workspace.refreshGit()
+      const message = await git.fetch(repoRoot(event.sender))
+      void workspaceFor(event.sender).refreshGit()
       return { message }
     })
   )
-  ipcMain.handle('git-branches', () => gitCall(() => git.branches(repoRoot())))
-  ipcMain.handle('git-checkout', (_event, branch: string) =>
+  ipcMain.handle('git-branches', (event) => gitCall(() => git.branches(repoRoot(event.sender))))
+  ipcMain.handle('git-checkout', (event, branch: string) =>
     gitCall(async () => {
       if (typeof branch !== 'string' || !branch || branch.startsWith('-'))
         throw new Error('Bad branch name')
-      await git.checkout(repoRoot(), branch)
-      void workspace.refreshGit()
+      await git.checkout(repoRoot(event.sender), branch)
+      void workspaceFor(event.sender).refreshGit()
     })
   )
-  ipcMain.handle('git-create-branch', (_event, name: string) =>
+  ipcMain.handle('git-create-branch', (event, name: string) =>
     gitCall(async () => {
       if (typeof name !== 'string' || !name.trim() || name.startsWith('-'))
         throw new Error('Bad branch name')
-      await git.createBranch(repoRoot(), name.trim())
-      void workspace.refreshGit()
+      await git.createBranch(repoRoot(event.sender), name.trim())
+      void workspaceFor(event.sender).refreshGit()
     })
   )
-  ipcMain.handle('git-remote-info', () => gitCall(() => git.remoteInfo(repoRoot())))
-  ipcMain.handle('git-ignore', (_event, pattern: string) =>
+  ipcMain.handle('git-remote-info', (event) =>
+    gitCall(() => git.remoteInfo(repoRoot(event.sender)))
+  )
+  ipcMain.handle('git-ignore', (event, pattern: string) =>
     gitCall(async () => {
       if (typeof pattern !== 'string' || !pattern.trim() || pattern.includes('\n'))
         throw new Error('Bad pattern')
-      await git.ignore(repoRoot(), pattern.trim())
-      void workspace.refreshGit()
+      await git.ignore(repoRoot(event.sender), pattern.trim())
+      void workspaceFor(event.sender).refreshGit()
     })
   )
   ipcMain.on('show-change-menu', (event, target: ChangeTarget) => {
     const win = BrowserWindow.fromWebContents(event.sender)
-    const root = workspace.currentRoot
+    const root = store.rootOf(event.sender)
     if (win && root) showChangeMenu(win, root, target)
   })
   ipcMain.on('show-commit-menu', (event, target: CommitTarget) => {
@@ -421,12 +328,16 @@ function registerIpc(): void {
     await writeFile(resolved, content, 'utf8')
     return resolved
   })
-  ipcMain.handle('create-file', (_event, file: string) => store.createFile(file))
-  ipcMain.handle('create-directory', (_event, dir: string) => store.createDirectory(dir))
-  ipcMain.handle('rename-path', (_event, from: string, to: string) => store.renamePath(from, to))
+  ipcMain.handle('create-file', (event, file: string) => store.createFile(event.sender, file))
+  ipcMain.handle('create-directory', (event, dir: string) =>
+    store.createDirectory(event.sender, dir)
+  )
+  ipcMain.handle('rename-path', (event, from: string, to: string) =>
+    store.renamePath(event.sender, from, to)
+  )
   ipcMain.handle('trash-path', async (event, target: string) => {
     const win = BrowserWindow.fromWebContents(event.sender)
-    const resolved = store.insideRoot(target)
+    const resolved = store.insideRoot(event.sender, target)
     const name = basename(resolved)
     const ok = await confirm(win, {
       type: 'warning',
@@ -448,21 +359,22 @@ function registerIpc(): void {
         message: `The Trash is not available. Delete '${name}' permanently?`
       })
       if (!permanent) return false
-      await store.removePath(resolved)
+      await store.removePath(event.sender, resolved)
     }
     return true
   })
   ipcMain.on('reveal-in-finder', (_event, target: string) => shell.showItemInFolder(target))
   ipcMain.on('search', (event, request: SearchRequest) => {
+    const workspace = workspaceFor(event.sender)
     const root = workspace.currentRoot
     if (!root) return
     void runSearch(event.sender, root, workspace.currentFiles, request)
   })
-  ipcMain.on('search-cancel', (_event, id: number) => cancelSearch(id))
-  ipcMain.handle('replace-in-files', (_event, request: ReplaceRequest) => {
-    const root = workspace.currentRoot
+  ipcMain.on('search-cancel', (event, id: number) => cancelSearch(event.sender, id))
+  ipcMain.handle('replace-in-files', (event, request: ReplaceRequest) => {
+    const root = store.rootOf(event.sender)
     if (!root) return 0
-    for (const rel of request.paths) store.insideRoot(join(root, rel))
+    for (const rel of request.paths) store.insideRoot(event.sender, join(root, rel))
     return replaceInFiles(root, request)
   })
   ipcMain.on('confirm-replace', (event, matches: number, files: number) => {
@@ -486,35 +398,61 @@ function registerIpc(): void {
   })
   ipcMain.on('show-context-menu', (event, target) => {
     const win = BrowserWindow.fromWebContents(event.sender)
-    if (win) showContextMenu(win, target)
+    if (win) showContextMenu(win, store.rootOf(event.sender), target)
   })
   ipcMain.on('show-tab-menu', (event, target) => {
     const win = BrowserWindow.fromWebContents(event.sender)
-    if (win) showTabMenu(win, target)
+    if (win) showTabMenu(win, store.rootOf(event.sender), target)
   })
   ipcMain.handle('get-settings', () => getSettings())
-  ipcMain.handle('update-settings', (_event, patch) => updateSettings(patch))
-  ipcMain.handle('format-text', (_event, request: FormatRequest) => {
+  ipcMain.handle('update-settings', async (event, patch) => {
+    const settings = await updateSettings(patch)
+    // The other windows follow; the sender takes the result of this call.
+    for (const entry of allWindows()) {
+      if (entry.win.webContents !== event.sender && !entry.win.isDestroyed())
+        entry.win.webContents.send('settings-changed', settings)
+    }
+    return settings
+  })
+  ipcMain.handle('format-text', (event, request: FormatRequest) => {
     if (!request || typeof request.text !== 'string' || typeof request.name !== 'string') {
       throw new Error('Bad format request')
     }
-    const path = request.path === null ? null : store.insideRoot(String(request.path))
-    return formatText({ ...request, path })
+    const path = request.path === null ? null : store.insideRoot(event.sender, String(request.path))
+    return formatText(store.rootOf(event.sender), { ...request, path })
   })
   ipcMain.handle('write-backup', (_event, target: string, content: string) => {
     if (typeof target !== 'string' || typeof content !== 'string') return
     return writeBackup(target, content)
   })
   ipcMain.handle('delete-backup', (_event, target: string) => deleteBackup(String(target)))
-  ipcMain.handle('list-backups', async () => {
+  // Each window restores the backups of files in its folder. Untitled
+  // buffers and files outside every window's folder go to the oldest window,
+  // so nothing is restored twice and nothing is dropped.
+  ipcMain.handle('list-backups', async (event) => {
     const backups = await listBackups()
-    for (const backup of backups) {
+    const entries = allWindows()
+    const mine = entries.find((entry) => entry.win.webContents === event.sender)
+    const oldest = entries[0]
+    const folderOf = (entry: (typeof entries)[number]): string | null =>
+      entry.root ??
+      (entry.initialPath && kindOf(entry.initialPath) === 'directory' ? entry.initialPath : null)
+    const owner = (target: string): (typeof entries)[number] | undefined => {
+      if (target.startsWith('untitled:')) return oldest
+      const holder = entries.find((entry) => {
+        const folder = folderOf(entry)
+        return folder !== null && (target === folder || target.startsWith(folder + sep))
+      })
+      return holder ?? oldest
+    }
+    const claimed = backups.filter((backup) => mine !== undefined && owner(backup.path) === mine)
+    for (const backup of claimed) {
       if (!backup.path.startsWith('untitled:')) store.allowPath(backup.path)
     }
-    return backups
+    return claimed
   })
   ipcMain.handle('get-settings-path', () => store.allowPath(settingsPath()))
-  ipcMain.handle('launched-from-cli', () => process.argv.includes('--from-cli'))
+  ipcMain.handle('launched-from-cli', (event) => windowFor(event.sender)?.awaitingCli ?? false)
   ipcMain.handle('install-cli', async () => {
     const result = await installCli(appBundle())
     return result.note ? `Installed ${result.path}. ${result.note}` : `Installed ${result.path}`
@@ -553,12 +491,33 @@ function registerIpc(): void {
     return store.allowPath(result.filePaths[0])
   })
 
-  ipcMain.handle('initial-path', () => {
-    const path = pendingPath ?? pathFromArgv()
-    pendingPath = null
-    return path
+  // What this window should open at boot: its folder again after a reload,
+  // else what it was created for.
+  ipcMain.handle('initial-path', (event) => {
+    const entry = windowFor(event.sender)
+    return entry?.root ?? entry?.initialPath ?? null
   })
-  ipcMain.handle('inspect-path', (_event, target: string) => kindOf(target))
+  // A path the renderer got from the OS (a drop, or open-path). Files become
+  // openable as loose tabs from any window, the way a dialog pick does.
+  ipcMain.handle('inspect-path', (_event, target: string) => {
+    const kind = kindOf(target)
+    if (kind === 'file') store.allowPath(target)
+    return kind
+  })
+  ipcMain.handle('new-window', (_event, folder?: string) => {
+    createWindow({ initialPath: typeof folder === 'string' ? folder : null })
+  })
+  ipcMain.handle('open-folder-in-new-window', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.OpenDialogOptions = {
+      properties: ['openDirectory', 'createDirectory']
+    }
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return
+    createWindow({ initialPath: result.filePaths[0] })
+  })
 
   ipcMain.handle('open-folder', async (event, requested?: string) => {
     let dir = requested
@@ -573,19 +532,19 @@ function registerIpc(): void {
       if (result.canceled || result.filePaths.length === 0) return null
       dir = result.filePaths[0]
     }
-    const root = store.setRoot(dir)
-    const entries = await store.readDir(root)
+    const root = store.setRoot(event.sender, dir)
+    const entries = await store.readDir(event.sender, root)
     void addRecent(root).then(installMenu)
     // The index, watcher and git status follow as workspace events.
-    workspace.open(root).catch((error) => log('workspace', error))
+    setWindowRoot(event.sender, root)
     return { root, entries }
   })
 
   ipcMain.handle('recent-folders', () => existingRecentFolders())
-  ipcMain.handle('read-dir', (_event, dir: string) => store.readDir(dir))
-  ipcMain.handle('read-file', (_event, file: string) => store.readFile(file))
-  ipcMain.handle('write-file', (_event, file: string, content: string) =>
-    store.writeFile(file, content)
+  ipcMain.handle('read-dir', (event, dir: string) => store.readDir(event.sender, dir))
+  ipcMain.handle('read-file', (event, file: string) => store.readFile(event.sender, file))
+  ipcMain.handle('write-file', (event, file: string, content: string) =>
+    store.writeFile(event.sender, file, content)
   )
 
   ipcMain.on('confirm-overwrite', (event, name: string) => {
@@ -645,11 +604,15 @@ registerViewerScheme()
 const primary = app.requestSingleInstanceLock()
 if (!primary) app.quit()
 app.on('second-instance', (_event, argv, cwd) => {
-  const win = windowForRequests()
-  if (win.isMinimized()) win.restore()
-  win.focus()
   const target = pathFromArgv(argv, cwd)
-  if (target) win.webContents.send('open-path', target)
+  if (target) openPathInWindow(target)
+  else {
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    if (win) {
+      if (win.isMinimized()) win.restore()
+      win.focus()
+    } else createWindow()
+  }
 })
 
 app.whenReady().then(async () => {
@@ -662,7 +625,9 @@ app.whenReady().then(async () => {
   })
 
   // Git commands usually happen in a terminal; catch up when the user returns.
-  app.on('browser-window-focus', () => workspace.refreshGitOnFocus())
+  app.on('browser-window-focus', (_event, win) => {
+    windowFor(win.webContents)?.workspace.refreshGitOnFocus()
+  })
 
   // Packaged builds get the icon from build/icon.icns. Development runs show
   // the graph-paper variant so a dev window and the installed app can be
@@ -672,19 +637,26 @@ app.whenReady().then(async () => {
   installMenu()
   registerIpc()
   serveViewerFiles()
-  startCliServer(windowForRequests)
-  createWindow()
+  startCliServer(windowForCli)
+
+  // Started by the `hypertext` command: one window, and the command says
+  // what goes in it. Otherwise every folder from the last session comes
+  // back, and a path from argv or Finder opens on top of them.
+  if (process.argv.includes('--from-cli')) {
+    createWindow({ awaitingCli: true })
+  } else {
+    const launched = pathFromArgv() ?? pendingPath
+    pendingPath = null
+    const session = launched ? [] : await loadSession()
+    for (const root of session) createWindow({ initialPath: root })
+    if (launched) openPathInWindow(launched)
+    else if (session.length === 0) createWindow()
+  }
+  booted = true
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
-})
-
-// Cmd+Q closes the window first; preventing that close (to flush backups)
-// cancels the quit, so the window's `closed` handler finishes it.
-let quitting = false
-app.on('before-quit', () => {
-  quitting = true
 })
 
 app.on('will-quit', () => shutdownSearch())
