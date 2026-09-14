@@ -1759,6 +1759,15 @@ export default function App(): React.JSX.Element {
               setNotice(`Couldn't install the command: ${errorMessage(error)}`)
             )
           break
+        case 'set-default-editor':
+          window.api.setDefaultEditor().then(
+            (message) => {
+              if (message) setNotice(message)
+            },
+            (error: unknown) =>
+              setNotice(`Couldn't make hypertext the default editor: ${errorMessage(error)}`)
+          )
+          break
       }
     },
     [

@@ -158,6 +158,17 @@ the palette should differ.
   A throwaway probe that writes screenshots to another `out/` subdirectory
   ships them inside the asar; delete the directory before `install:mac`, or
   add it to that exclusion list.
+- Launch Services quirks met while making the app the default editor
+  (`src/main/defaultEditor.ts`): `.ts` is `public.mpeg-2-transport-stream`
+  on macOS, so claiming it also claims MPEG-2 video, which is what every
+  editor lives with. Extensions macOS does not know get `dyn.*` identifiers;
+  the `dyn.ah62d4rv4ge8…` form from `UTType` works, while the shorter
+  `dyn.age8…` form from `UTTypeCreatePreferredIdentifierForTag` reads fine
+  but is refused (`-50`) by `LSSetDefaultRoleHandlerForContentType`. From
+  JXA, C functions returning CF types need `ObjC.bindFunction` with `id`
+  return types or they come back as opaque refs; the NSWorkspace methods
+  need none of that, but the `UniformTypeIdentifiers` framework will not
+  import, so `UTType` is reached through `NSClassFromString`.
 - Git from a Dock-launched app sees the minimal PATH, so a credential
   helper installed by Homebrew (`gh`) is not found and pushes fail with an
   authentication error in the app but not in a terminal. `gitEnv()` in

@@ -261,6 +261,29 @@ exit restore until that first request. `requestSingleInstanceLock` keeps one
 app per user data directory; a second plain launch goes through
 `second-instance` and `openPath`.
 
+## Default editor
+
+macOS keeps the default app per uniform type identifier in Launch
+Services, and Electron has no API for it (`setAsDefaultProtocolClient` is
+URL schemes only). `src/main/defaultEditor.ts` runs a JXA script through
+`osascript -l JavaScript` that resolves each extension to its type with
+`UTType.typeWithFilenameExtension` (system types like `public.json` where
+macOS has one, `dyn.*` types otherwise), asks NSWorkspace which app opens
+each, and with `set` calls `setDefaultApplication(at:toOpenContentType:)`
+for the ones that are not this app. That call is asynchronous with no
+completion usable from JXA, so the script spins the run loop and reads the
+handlers back until they agree or four seconds pass. The result is a JSON
+list of `{ id, labels, handler, ours }`.
+
+`set-default-editor` in `src/main/index.ts` checks first, returns straight
+away when everything is already ours, otherwise shows a native confirmation
+listing the extensions, sets, and returns the summary for the status bar
+(null when cancelled). `hypertext --default` sets without asking and exits
+non-zero when any type stayed elsewhere. Both point Launch Services at the
+packaged bundle, or the installed copy when run from `npm run dev`, the same
+way `install-cli` does (`appBundle()`). The list of extensions lives with
+the script; add to it when `SHIKI_LANGUAGES` grows.
+
 ## Search
 
 `src/shared/search.ts` builds the regex (escaping, whole word via Unicode

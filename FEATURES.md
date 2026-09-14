@@ -187,6 +187,22 @@ the app when nothing answers.
 | Select the file in the sidebar                                  | `hypertext --reveal file.txt` | opens folders and files from the command line, with line:column |
 | Usage                                                           | `hypertext --help`            | none                                                            |
 
+## Default editor
+
+Help > Make hypertext the Default Editor… (or `hypertext --default`) tells
+macOS to open the kinds of file the editor highlights in hypertext: plain
+text, Markdown, and every extension in `DEFAULT_EDITOR_EXTENSIONS`
+(`src/main/defaultEditor.ts`), which keeps in step with the languages in
+`src/renderer/src/lib/monaco.ts`. HTML stays with the browser and files with
+no extension are left alone. Finder's Get Info > Open with > Change All is
+the way back. It cannot be smoke tested: it changes the machine's defaults.
+
+| Feature                                                             | How                                                             | Smoke step |
+| ------------------------------------------------------------------- | --------------------------------------------------------------- | ---------- |
+| Make hypertext the default for the kinds of file it edits           | Help > Make hypertext the Default Editor…, confirms first       | none       |
+| Say which kinds are already hypertext's, and which stayed elsewhere | the status bar afterwards; `hypertext --default` exits 1 if any | none       |
+| Win any text type nothing else has claimed, without asking          | automatic once installed (`LSHandlerRank: Default`)             | none       |
+
 ## Help and the window
 
 | Feature                                                                              | How                                | Smoke step                                        |

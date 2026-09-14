@@ -26,6 +26,8 @@ mac:
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     # Lets folders and text files be dropped on the Dock icon and offered in Open With.
+    # Text ranks Default so hypertext wins any text type nothing else has claimed;
+    # Help > Make hypertext the Default Editor… claims the rest (src/main/defaultEditor.ts).
     CFBundleDocumentTypes:
       - CFBundleTypeName: Folder
         CFBundleTypeRole: Editor
@@ -33,7 +35,7 @@ mac:
         LSItemContentTypes: [public.folder]
       - CFBundleTypeName: Text
         CFBundleTypeRole: Editor
-        LSHandlerRank: Alternate
+        LSHandlerRank: Default
         LSItemContentTypes: [public.text, public.source-code, public.plain-text, public.data]
     NSDocumentsFolderUsageDescription: hypertext opens folders you choose so you can edit the files in them.
     NSDownloadsFolderUsageDescription: hypertext opens folders you choose so you can edit the files in them.

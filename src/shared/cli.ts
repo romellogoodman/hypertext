@@ -15,6 +15,8 @@ export interface CliArgs {
   version: boolean
   install: boolean
   uninstall: boolean
+  /** Make the app the default editor for the kinds of file it edits. */
+  setDefault: boolean
   /** Development only: the project root to launch with `electron <dir>`. */
   appDir: string | null
   error: string | null
@@ -36,6 +38,7 @@ Options:
   -g, --goto       treat every path as file:line[:column]
   --install        put the hypertext command on your PATH
   --uninstall      remove it again
+  --default        make hypertext the default editor for the kinds of file it edits
   -v, --version    print the version
   -h, --help       show this help
 `
@@ -51,6 +54,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     version: false,
     install: false,
     uninstall: false,
+    setDefault: false,
     appDir: null,
     error: null
   }
@@ -91,6 +95,9 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
         break
       case '--uninstall':
         args.uninstall = true
+        break
+      case '--default':
+        args.setDefault = true
         break
       case '--app-dir':
         args.appDir = argv[++i] ?? null

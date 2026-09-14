@@ -11,6 +11,7 @@ import os from 'os'
 import path from 'path'
 import { CLI_USAGE, parseCliArgs, splitLineColumn, type PathTarget } from '../shared/cli'
 import { installCli, installedBundle, uninstallCli } from './cliInstall'
+import { defaultEditor, summarizeDefaultEditor } from './defaultEditor'
 import { defaultUserData, socketPathFor } from './cliPaths'
 
 declare const __APP_VERSION__: string
@@ -171,6 +172,11 @@ async function main(): Promise<number> {
     const removed = await uninstallCli()
     console.log(removed.length ? `Removed ${removed.join(', ')}` : 'Nothing to remove')
     return 0
+  }
+  if (args.setDefault) {
+    const types = await defaultEditor(appBundle(args.appDir), 'set')
+    console.log(summarizeDefaultEditor(types))
+    return types.every((type) => type.ours) ? 0 : 1
   }
   const request = await buildRequest(args)
   const socket = await connect(args.appDir)

@@ -313,6 +313,8 @@ export interface HypertextApi {
   reportOpenPaths(paths: string[]): void
   /** Put the `hypertext` command on PATH. Resolves to a message for the status bar. */
   installCli(): Promise<string>
+  /** Make this app the default for the kinds of file it edits, after a native confirmation. Resolves to a message for the status bar, or null when cancelled. */
+  setDefaultEditor(): Promise<string | null>
   onContextAction(callback: (action: ContextAction) => void): () => void
   /** Synchronous native dialog. True means the user chose to discard unsaved changes. */
   confirmDiscard(count: number): boolean

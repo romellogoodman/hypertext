@@ -33,6 +33,7 @@ export type CommandId =
   | 'recent-folders'
   | 'keyboard-shortcuts'
   | 'install-cli'
+  | 'set-default-editor'
   | 'open-settings'
   | 'show-changes'
   | 'show-history'
@@ -255,5 +256,6 @@ export const COMMANDS: readonly Command[] = [
     menu: 'help',
     group: 1
   },
-  { id: 'install-cli', label: "Install 'hypertext' Command in PATH", menu: 'help', group: 2 }
+  { id: 'install-cli', label: "Install 'hypertext' Command in PATH", menu: 'help', group: 2 },
+  { id: 'set-default-editor', label: 'Make hypertext the Default Editor…', menu: 'help', group: 2 }
 ]

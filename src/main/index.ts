@@ -22,6 +22,7 @@ import { getSettings, loadSettings, settingsPath, updateSettings } from './setti
 import { formatText } from './format'
 import { deleteBackup, listBackups, writeBackup } from './backups'
 import { installCli, installedBundle } from './cliInstall'
+import { defaultEditor, describeTypes, summarizeDefaultEditor } from './defaultEditor'
 import { startCliServer } from './cliServer'
 import { addRecent, existingRecentFolders, loadRecent } from './recent'
 import { registerViewerScheme, serveViewerFiles } from './viewerProtocol'
@@ -174,6 +175,11 @@ app.on('open-file', (event, filePath) => {
     pendingPath = filePath
   }
 })
+
+/** The app bundle to point the command line and Launch Services at: this one when packaged, the installed copy in development. */
+function appBundle(): string {
+  return app.isPackaged ? resolve(app.getPath('exe'), '../../..') : installedBundle()
+}
 
 function kindOf(target: string): 'directory' | 'file' | null {
   try {
@@ -510,9 +516,25 @@ function registerIpc(): void {
   ipcMain.handle('get-settings-path', () => store.allowPath(settingsPath()))
   ipcMain.handle('launched-from-cli', () => process.argv.includes('--from-cli'))
   ipcMain.handle('install-cli', async () => {
-    const bundle = app.isPackaged ? resolve(app.getPath('exe'), '../../..') : installedBundle()
-    const result = await installCli(bundle)
+    const result = await installCli(appBundle())
     return result.note ? `Installed ${result.path}. ${result.note}` : `Installed ${result.path}`
+  })
+  ipcMain.handle('set-default-editor', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const bundle = appBundle()
+    const before = await defaultEditor(bundle, 'check')
+    const elsewhere = before.filter((type) => !type.ours)
+    if (elsewhere.length === 0) return summarizeDefaultEditor(before)
+    const ok = await confirm(win, {
+      type: 'question',
+      buttons: ['Make Default', 'Cancel'],
+      defaultId: 0,
+      cancelId: 1,
+      message: 'Make hypertext the default editor?',
+      detail: `Double-clicking these kinds of file will open hypertext: ${describeTypes(elsewhere)}. Get Info in Finder changes any of them back.`
+    })
+    if (!ok) return null
+    return summarizeDefaultEditor(await defaultEditor(bundle, 'set'))
   })
   ipcMain.on('show-indent-menu', (event, current) => {
     const win = BrowserWindow.fromWebContents(event.sender)

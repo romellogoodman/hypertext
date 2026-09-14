@@ -85,6 +85,7 @@ const api: HypertextApi = {
   cliOpened: (id, opened) => ipcRenderer.send('cli-opened', id, opened),
   reportOpenPaths: (paths) => ipcRenderer.send('open-paths', paths),
   installCli: () => ipcRenderer.invoke('install-cli'),
+  setDefaultEditor: () => ipcRenderer.invoke('set-default-editor'),
   onContextAction: (callback) => {
     const listener = (_event: unknown, action: ContextAction): void => callback(action)
     ipcRenderer.on('context-action', listener)
