@@ -2,9 +2,12 @@
 //
 //   node scripts/install-mac.mjs
 //
-// Copies dist/mac*/hypertext.app into /Applications, or into ~/Documents when
+// Moves dist/mac*/hypertext.app into /Applications, or into ~/Documents when
 // /Applications cannot be written to, then runs the copy's own CLI with
-// --install so the `hypertext` command points at it. Exits non-zero if there
+// --install so the `hypertext` command points at it. Moving, not copying:
+// Launch Services registers every copy of a bundle id, and with two of the
+// same version a double-clicked file can open the one in dist, a second
+// hypertext in the Dock beside the pinned one. Exits non-zero if there
 // is no build, nowhere to put it, or a step fails.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -13,6 +16,8 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const APP = 'hypertext.app'
+const LSREGISTER =
+  '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 const projectRoot = path.resolve(import.meta.dirname, '..')
 
 /** Where the app may go, in order of preference. Keep in step with installDirs in src/main/cliInstall.ts. */
@@ -64,8 +69,10 @@ function main() {
   if (dir !== dirs[0]) console.log(`${dirs[0]} cannot be written to; installing to ${dir} instead.`)
   const bundle = path.join(dir, APP)
   fs.rmSync(bundle, { recursive: true, force: true })
-  // cp keeps the bundle's symlinks and extended attributes; fs.cp would not.
-  run('cp', ['-R', source, dir])
+  // mv keeps the bundle's symlinks and extended attributes, even across volumes.
+  run('mv', [source, dir])
+  run(LSREGISTER, ['-u', source])
+  run(LSREGISTER, ['-f', bundle])
   const cli = path.join(
     bundle,
     'Contents',

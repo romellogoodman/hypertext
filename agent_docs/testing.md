@@ -46,7 +46,9 @@ const page = await app.firstWindow()
   block Chromium's sandbox, and the app runs under `xvfb-run`.
 - The packaged `.app` can be driven the same way by pointing
   `executablePath` at `dist/mac-arm64/hypertext.app/Contents/MacOS/hypertext`
-  and passing only the folder in `args`. Do that after packaging changes;
+  and passing only the folder in `args` (`npm run install:mac` moves that
+  bundle to /Applications, so drive it before installing, or drive the
+  installed one). Do that after packaging changes;
   the asar layout differs from `out/`.
 
 ## Operating the app
