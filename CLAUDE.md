@@ -61,11 +61,23 @@ Read the relevant doc before working in an area:
 ```bash
 npm run typecheck && npm run lint   # fast, catches most mistakes
 npm run build && npm run smoke      # launches the real app, edits, saves, screenshots
+npm run perf:check                  # work counts against perf-baseline.json (after build)
 ```
 
 The smoke test is the only proof the editor works. Run it after touching the
 renderer, the IPC surface, or Monaco/Shiki setup, and look at the screenshots
 it writes to `out/smoke/`. `npm run dev` gives a live window with HMR;
 `npm run install:mac` refreshes the copy in /Applications.
+
+`npm run perf:check` counts work the app does on the fixture (functions run
+at boot, React commits, DOM mutations, style recalcs and layouts while
+typing, bytes loaded) and compares each count with `perf-baseline.json`,
+which only goes down. Run it after the smoke when a change touches the
+renderer, Monaco or Shiki setup, or dependencies. It fails naming any count
+that went up. A count that went down is written into the baseline for you:
+that is a win, so commit `perf-baseline.json` with the change that earned
+it. A deliberate increase (a new language, a new dependency) is accepted
+with `npm run perf:check -- --update`; say why in the commit. The counts are
+described in `agent_docs/testing.md`.
 
 Development happens on macOS. Other platforms are untested.

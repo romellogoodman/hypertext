@@ -15,6 +15,7 @@
     "start": "electron-vite preview",
     "smoke": "node scripts/smoke.mjs",
     "perf": "node scripts/perf.mjs",
+    "perf:check": "node scripts/perf.mjs check",
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
     "postinstall": "electron-builder install-app-deps",

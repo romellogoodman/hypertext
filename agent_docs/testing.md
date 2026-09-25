@@ -13,13 +13,14 @@ implementation; read it alongside.
 npm run build            # the smoke drives out/, not src/
 npm run smoke            # temp copy of scripts/fixture, screenshots in out/smoke
 npm run perf boot        # timings and memory, three warm launches
+npm run perf:check       # work counts against perf-baseline.json
 ```
 
 Every change to the renderer, the IPC surface, or main's workspace code gets
-a smoke run before it is committed. When a step fails, look at the
-screenshot the previous step wrote, then reproduce the one interaction in a
-throwaway probe (below) before touching the app: many failures have been
-wrong assertions, not bugs.
+a smoke run and a `perf:check` run (see Counting) before it is committed.
+When a step fails, look at the screenshot the previous step wrote, then
+reproduce the one interaction in a throwaway probe (below) before touching
+the app: many failures have been wrong assertions, not bugs.
 
 ## Launching
 
@@ -212,6 +213,72 @@ search. `npm run perf profile` CPU-profiles a renderer reload and prints the
 hottest functions by self time, grouped by chunk. Run before and after a
 change on the same machine; numbers wander 5 to 10 percent between runs, so
 only trust differences bigger than that.
+
+The perf windows come up without taking focus: `launch()` preloads
+`scripts/perf-no-focus.cjs` into main, which swaps `show()` for
+`showInactive()`, makes `focus()` a no-op, and turns off Chromium's
+throttling of hidden windows. Playwright's input goes over CDP and needs no
+OS focus. The smoke does not do this yet and still comes to the front.
+
+## Counting
+
+Timings are too noisy to gate a change on. `npm run perf:check` gates on
+counts instead: work the app does on the fixture that comes out the same on
+every run. Each count has a baseline in `perf-baseline.json` that only goes
+down, a ratchet, so a change can be tried, checked, and kept or thrown away
+without judging noise.
+
+| Count                | What it is                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `bootFunctions`      | renderer functions that ran at least once, reload to settled window (V8 precise coverage) |
+| `bootCommits`        | React commits over the same stretch                                                       |
+| `openCommits`        | React commits opening `src/index.ts` until Shiki has colored it                           |
+| `typingCommits`      | React commits for 20 keystrokes into that clean buffer                                    |
+| `typingMutations`    | DOM mutation records (MutationObserver) for those keystrokes                              |
+| `typingStyleRecalcs` | style recalculations for those keystrokes (`Performance.getMetrics`)                      |
+| `typingLayouts`      | layouts for those keystrokes                                                              |
+| `loadedBytes`        | size on disk of the `out/renderer` files the window loaded by the end                     |
+| `rendererBytes`      | size on disk of all of `out/renderer`                                                     |
+
+How a run gets the same numbers each time (`measureCounts()` in
+`scripts/perf.mjs`):
+
+- One launch on a fresh fixture copy. Boot is measured over a reload, so a
+  React DevTools stand-in (`__REACT_DEVTOOLS_GLOBAL_HOOK__`, which
+  production react-dom reports every commit to) and coverage are in place
+  before the first script runs.
+- The renderer runs at a quarter speed for boot
+  (`Emulation.setCPUThrottlingRate`). At full speed, whether main's git and
+  tree replies beat the renderer's own startup decides a few of Monaco's
+  option-change handlers and one React commit, and a fast machine goes both
+  ways. Throttled, main always wins; 2x, 4x and 12x all agree.
+- The file opens through the Open File command (`HYPERTEXT_OPEN_FILE_PATH`),
+  so no mouse hovers anything. The keys are Enter and `// nineteen keys ok`
+  at the end of line 1, two animation frames apart, and the typing window
+  closes on the last frame, before Monaco's cursor animation starts.
+
+`perf:check` does one run. A count above its baseline fails, and the output
+names it with both values. A count below its baseline is written into the
+file and reported as lowered: commit that with the change, it is the win. A
+deliberate increase (a new language or theme grows `rendererBytes`, a new
+dependency grows the boot) is accepted with `npm run perf:check -- --update`,
+which takes every value as measured and keeps the tolerances; say why in the
+commit. It builds nothing, so run `npm run build` first. It is not in CI.
+
+A metric gets a `tolerance` only where one is unavoidable, and it should
+stay tiny. `typingStyleRecalcs` has 1: over 20-odd runs it read 40 or 41,
+one recalc landing inside or just after the window depending on frame
+timing. Everything else matched exactly across runs, including with the
+CPU throttled 4x.
+
+To add a count, put it in `measureCounts()`, then run
+`npm run perf counts 10`, which prints every run and names any count that
+varied. Keep it only if it holds still. Tried and left out: style recalcs,
+layouts, mutations and functions run while opening the file (Shiki's colors
+land in a different frame from run to run, so the count swings about 10
+percent); functions run and call totals while typing, and call totals at
+boot (Monaco's timers; they move with CPU speed); DOM node and listener
+counts (they include garbage not yet collected).
 
 For main-process behavior that Playwright cannot see (descriptor limits,
 stdout closed), run the built app directly:
