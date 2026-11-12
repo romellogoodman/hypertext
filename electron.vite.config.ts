@@ -26,7 +26,9 @@ export default defineConfig({
   renderer: {
     // electron-vite leaves the renderer unminified by default; Monaco alone is
     // 8.6 MB unminified versus 4.4 MB minified, and that is parse time at boot.
-    build: { minify: 'esbuild' },
+    // `true` is Vite's own minifier (Oxc), which also strips whitespace from
+    // the Monaco workers; 'esbuild' left those at 11.3 MB against 9.5 MB.
+    build: { minify: true },
     resolve: {
       alias: {
         '@renderer': resolve('src/renderer/src'),

@@ -10,8 +10,8 @@ interface Props {
   language: string | null
   /** Active buffer's indentation, or null when nothing is open. */
   indent: { insertSpaces: boolean; tabSize: number } | null
-  /** For a Markdown tab, what it shows now; null for anything else. */
-  markdownMode: 'editor' | 'preview' | null
+  /** For a Markdown or SVG tab, what it shows now; null for anything else. */
+  previewMode: 'editor' | 'preview' | null
   onTogglePreview: () => void
   notice: string | null
   themeId: string
@@ -26,7 +26,7 @@ export function StatusBar({
   isDirty,
   language,
   indent,
-  markdownMode,
+  previewMode,
   onTogglePreview,
   notice,
   themeId,
@@ -76,23 +76,21 @@ export function StatusBar({
           </button>
         )}
         {language && <span className="language">{language}</span>}
-        {markdownMode && (
+        {previewMode && (
           <button
             type="button"
             className="statusbar-item preview-toggle"
             title={
-              markdownMode === 'preview'
-                ? 'Back to the editor (⌘⇧V)'
-                : 'Show the rendered page (⌘⇧V)'
+              previewMode === 'preview' ? 'Back to the editor (⌘⇧V)' : 'Show the preview (⌘⇧V)'
             }
             onClick={onTogglePreview}
           >
-            {markdownMode === 'preview' ? (
+            {previewMode === 'preview' ? (
               <Code size={12} strokeWidth={2} aria-hidden="true" />
             ) : (
               <Eye size={12} strokeWidth={2} aria-hidden="true" />
             )}
-            {markdownMode === 'preview' ? 'Edit' : 'Preview'}
+            {previewMode === 'preview' ? 'Edit' : 'Preview'}
           </button>
         )}
         <label className="theme-picker">

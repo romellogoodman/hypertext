@@ -200,7 +200,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     id: 'toggle-preview',
-    label: 'Toggle Markdown Preview',
+    label: 'Toggle Preview',
     accelerator: 'CmdOrCtrl+Shift+V',
     menu: 'view',
     group: 5

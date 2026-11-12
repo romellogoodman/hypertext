@@ -8,7 +8,7 @@ git status in the tree. A Changes view in the
 sidebar commits, pushes, pulls, switches branches, and shows history, with
 read-only diffs rendered by `@pierre/diffs`. Prettier formats a file on
 `⇧⌥F` or, if asked, on save. Images and PDFs open in a viewer, and Markdown
-has a preview. No extensions; the only settings are one
+and SVG have a preview. No extensions; the only settings are one
 JSON file with a small form over it (`Cmd+,`).
 
 ## Why it looks like this

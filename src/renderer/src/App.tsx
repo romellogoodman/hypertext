@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import * as monaco from 'monaco-editor'
 import type { Backup, DirEntry, GitBranch, GitChange, GitCommit, RecentFolder } from '@shared/types'
 import { COMMANDS, type CommandId } from '@shared/commands'
@@ -39,8 +48,6 @@ import {
   type CommitDraft,
   type LastCommit
 } from './components/ChangesView'
-import { DiffView } from './components/DiffView'
-import { CommitView } from './components/CommitView'
 import { workspaceStore } from './lib/workspaceStore'
 import { WorkspaceContext, toRelative, type TreeEdit } from './lib/workspaceContext'
 import {
@@ -70,9 +77,21 @@ import { StatusBar } from './components/StatusBar'
 import { CommandBar, type PaletteCommand } from './components/CommandBar'
 import { EmptyState } from './components/EmptyState'
 import { ShortcutsSheet } from './components/ShortcutsSheet'
-import { FileViewer } from './components/FileViewer'
-import { MarkdownView } from './components/MarkdownView'
-import { isMarkdown, viewerKind } from '@shared/viewers'
+import { FileViewer, SvgPreview } from './components/FileViewer'
+import { previewKind, viewerKind } from '@shared/viewers'
+
+// Views most sessions never open, each with a library behind it
+// (@pierre/diffs, marked and DOMPurify). They load the first time one shows,
+// so boot neither parses nor runs them.
+const DiffView = lazy(() =>
+  import('./components/DiffView').then((module) => ({ default: module.DiffView }))
+)
+const CommitView = lazy(() =>
+  import('./components/CommitView').then((module) => ({ default: module.CommitView }))
+)
+const MarkdownView = lazy(() =>
+  import('./components/MarkdownView').then((module) => ({ default: module.MarkdownView }))
+)
 
 const buffers = new BufferStore()
 
@@ -135,7 +154,7 @@ export default function App(): React.JSX.Element {
   )
   const [dragging, setDragging] = useState<TabDrag | null>(null)
   const [revealFocus, setRevealFocus] = useState<{ tick: number; path: string } | null>(null)
-  // Markdown tabs currently showing the rendered preview instead of the editor.
+  // Markdown and SVG tabs currently showing the rendered preview instead of the editor.
   const [previewPaths, setPreviewPaths] = useState<ReadonlySet<string>>(() => new Set())
   // The Changes view: which tab it shows, which rows are unchecked, the
   // commit message being written, the git command running, and the last
@@ -1318,11 +1337,11 @@ export default function App(): React.JSX.Element {
     [deletePath, showSearch]
   )
 
-  // Toggle Markdown Preview: the active Markdown tab shows the rendered
-  // page instead of the editor, and back. Coming back refocuses the editor
+  // Toggle Preview: the active Markdown or SVG tab shows the rendered page
+  // or image instead of the editor, and back. Coming back refocuses the editor
   // once it is visible again.
   const togglePreview = useCallback(() => {
-    if (!activePath || !isMarkdown(activePath)) return
+    if (!activePath || !previewKind(activePath)) return
     const path = activePath
     const showing = previewPaths.has(path)
     setPreviewPaths((current) => {
@@ -2074,17 +2093,23 @@ export default function App(): React.JSX.Element {
                         />
                       )
                     } else if (active && model && previewPaths.has(active)) {
-                      view = (
-                        <MarkdownView
-                          key={active}
-                          path={active}
-                          model={model}
-                          runtime={runtime}
-                          themeId={themeId}
-                          onOpenFile={(target) => void openFile(target)}
-                        />
-                      )
+                      view =
+                        previewKind(active) === 'svg' ? (
+                          <SvgPreview key={active} path={active} model={model} />
+                        ) : (
+                          <MarkdownView
+                            key={active}
+                            path={active}
+                            model={model}
+                            runtime={runtime}
+                            themeId={themeId}
+                            onOpenFile={(target) => void openFile(target)}
+                          />
+                        )
                     }
+                    // Holds the pane's background while a lazy view's code loads.
+                    if (view)
+                      view = <Suspense fallback={<div className="viewer" />}>{view}</Suspense>
                     return (
                       <EditorGroup
                         key={id}
@@ -2166,8 +2191,8 @@ export default function App(): React.JSX.Element {
                 }
               : null
           }
-          markdownMode={
-            activePath && isMarkdown(activePath)
+          previewMode={
+            activePath && previewKind(activePath)
               ? previewPaths.has(activePath)
                 ? 'preview'
                 : 'editor'

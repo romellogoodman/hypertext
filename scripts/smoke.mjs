@@ -54,6 +54,11 @@ async function step(name, fn) {
   } catch (error) {
     failures.push(name)
     console.log(`FAIL ${name}\n     ${error.message.split('\n').slice(0, 8).join('\n     ')}`)
+    // Menu commands go to the focused window and a blur saves dirty buffers,
+    // so a run fails in odd places when another app takes focus mid-run.
+    const focused = await page.evaluate(() => document.hasFocus()).catch(() => null)
+    if (focused === false)
+      console.log('     the window did not have focus: leave it in front and rerun')
   }
 }
 
@@ -70,13 +75,18 @@ async function shot(name, target = page) {
  */
 async function command(target, id) {
   const win = await app.browserWindow(target)
-  await win.evaluate((browserWindow, action) => browserWindow.webContents.send('menu-action', action), id)
+  await win.evaluate(
+    (browserWindow, action) => browserWindow.webContents.send('menu-action', action),
+    id
+  )
 }
 
 /** Wait until `fn` holds in any open window; resolves to that window's page. */
 function inAnyWindow(fn, timeout) {
   return Promise.any(
-    app.windows().map((candidate) => candidate.waitForFunction(fn, null, { timeout }).then(() => candidate))
+    app
+      .windows()
+      .map((candidate) => candidate.waitForFunction(fn, null, { timeout }).then(() => candidate))
   )
 }
 
@@ -1233,24 +1243,68 @@ try {
     )
   })
 
+  await step('opens an SVG as text and toggles its preview', async () => {
+    await clickNode('logo.svg')
+    await page.waitForFunction(
+      () =>
+        document.querySelector('.tab.active .tab-name')?.textContent === 'logo.svg' &&
+        document.querySelector('.editor-group.active .editor:not([hidden]) .view-line') !== null,
+      null,
+      { timeout: 5_000 }
+    )
+    const language = await page.locator('.statusbar .language').textContent()
+    if (language !== 'XML') throw new Error(`language is ${language}`)
+    const toggle = page.locator('.statusbar .preview-toggle')
+    if ((await toggle.textContent()) !== 'Preview') throw new Error('toggle should read Preview')
+    await toggle.click()
+    await page.waitForFunction(
+      () => {
+        const img = document.querySelector('.image-viewer.vector img')
+        return img instanceof HTMLImageElement && img.complete && img.naturalWidth === 48
+      },
+      null,
+      { timeout: 10_000 }
+    )
+    // The caption follows the image's load event by a render.
+    await page.waitForFunction(
+      () => document.querySelector('.viewer-caption')?.textContent?.includes('48 × 32'),
+      null,
+      { timeout: 5_000 }
+    )
+    await shot('04m-svg-preview')
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('toggle-preview').click()
+    )
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('.image-viewer') &&
+        document.querySelector('.editor-group.active .editor:not([hidden])') !== null,
+      null,
+      { timeout: 5_000 }
+    )
+  })
+
   const other = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-other-'))
   const handOver = (target) =>
     app.evaluate(({ app: electronApp }, handed) => {
       electronApp.emit('open-file', { preventDefault() {} }, handed)
     }, target)
 
-  await step('opens a file handed over by the OS (Dock drop, Open With) as a loose tab', async () => {
-    const file = path.join(other, 'hello.md')
-    fs.writeFileSync(file, '# hello from elsewhere\n')
-    await handOver(file)
-    await page.waitForFunction(
-      () => document.querySelector('.tab.active .tab-name')?.textContent === 'hello.md',
-      null,
-      { timeout: 10_000 }
-    )
-    const title = await page.locator('.title-search').getAttribute('placeholder')
-    if (!title.startsWith('hypertext-fixture')) throw new Error(`folder switched: ${title}`)
-  })
+  await step(
+    'opens a file handed over by the OS (Dock drop, Open With) as a loose tab',
+    async () => {
+      const file = path.join(other, 'hello.md')
+      fs.writeFileSync(file, '# hello from elsewhere\n')
+      await handOver(file)
+      await page.waitForFunction(
+        () => document.querySelector('.tab.active .tab-name')?.textContent === 'hello.md',
+        null,
+        { timeout: 10_000 }
+      )
+      const title = await page.locator('.title-search').getAttribute('placeholder')
+      if (!title.startsWith('hypertext-fixture')) throw new Error(`folder switched: ${title}`)
+    }
+  )
 
   await step('opens a folder handed over by the OS in a new window', async () => {
     const opened = app.waitForEvent('window', { timeout: 15_000 })

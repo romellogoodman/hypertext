@@ -14,7 +14,7 @@ interface Props {
   multiple: boolean
   model: monaco.editor.ITextModel | null
   settings: Settings
-  /** Rendered instead of the editor: the Settings tab, an image or PDF viewer, a Markdown preview. */
+  /** Rendered instead of the editor: the Settings tab, an image or PDF viewer, a Markdown or SVG preview. */
   view: React.ReactNode | null
   dirty: Set<string>
   conflicts: Set<string>

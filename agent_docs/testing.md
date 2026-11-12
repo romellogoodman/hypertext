@@ -173,7 +173,8 @@ in `scripts/smoke.mjs`. Anything else that appears there is a real problem.
   Playwright cannot read, so check the screenshot; the Markdown preview is
   `.markdown-body`, toggled with the `toggle-preview` menu item or the
   status bar's `.preview-toggle` button, its fences carry `pre.shiki`
-  once highlighted, and its headings carry GitHub-style ids (`#the-end`).
+  once highlighted, and its headings carry GitHub-style ids (`#the-end`);
+  an SVG's preview is `.image-viewer.vector img`, behind the same toggle.
 - Diffs render into shadow DOM. A diff tab has drawn when
   `document.querySelector('.diff-file').shadowRoot.querySelectorAll('[data-line]')`
   is not empty; a commit page's diffs live under `.commit-view` the same

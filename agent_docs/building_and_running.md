@@ -61,14 +61,16 @@ when a release appears. Two things to know before touching these versions:
   different implementation from the one the lint rules match; adopt it
   deliberately, not as a side effect of an upgrade.
 - `esbuild` is an explicit devDependency because Vite 8 no longer bundles
-  it, and both the React plugin's transform and `minify: 'esbuild'` need it.
+  it, and the React plugin's transform needs it. The renderer is minified by
+  Vite's own minifier (`minify: true`, Oxc): `'esbuild'` left the Monaco
+  workers' whitespace in, 11.3 MB against 9.5 MB.
 
 ## What ships
 
 electron-builder packs `out/`, `resources/`, and production `dependencies`.
 Everything the renderer uses (Monaco, Shiki, react-feather, fuzzysort,
-React, `@pierre/diffs` for the diff and commit views, about 0.7 MB of the
-main renderer chunk) is bundled into `out/renderer` at build time, so those
+React, `@pierre/diffs` for the diff and commit views, which with the
+Markdown preview load as their own chunks the first time one shows) is bundled into `out/renderer` at build time, so those
 packages live in `devDependencies`; only what main requires at runtime (`ignore`,
 `picomatch`, `@electron-toolkit/utils`, and `prettier`, the biggest at
 about 10 MB) is a dependency. Keep it that way: one misplaced package can

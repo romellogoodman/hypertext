@@ -6,6 +6,7 @@ import type { BundledLanguage } from 'shiki'
 import { fileUrl } from '@shared/viewers'
 import type { EditorRuntime } from '../lib/monaco'
 import { dirname, resolveRelative } from '../lib/paths'
+import { useModelText } from '../lib/useModelText'
 import { useFileVersion } from '../lib/workspaceStore'
 
 interface Props {
@@ -53,7 +54,7 @@ function addHeadingIds(root: ParentNode): void {
   }
 }
 
-// Rendered Markdown in the same tab as the editor (Toggle Markdown Preview).
+// Rendered Markdown in the same tab as the editor (Toggle Preview).
 // It follows the buffer, not the disk, so unsaved edits show. Fenced code is
 // colored by the editor's Shiki highlighter once its grammar is loaded and
 // renders plain until then. Everything is sanitized before it lands in the
@@ -67,22 +68,10 @@ export function MarkdownView({
   themeId,
   onOpenFile
 }: Props): React.JSX.Element {
-  const [text, setText] = useState(() => model.getValue())
+  const text = useModelText(model)
   const [grammarTick, setGrammarTick] = useState(0)
   const version = useFileVersion(path)
   const bodyRef = useRef<HTMLElement>(null)
-
-  useEffect(() => {
-    let timer = 0
-    const subscription = model.onDidChangeContent(() => {
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => setText(model.getValue()), 150)
-    })
-    return () => {
-      window.clearTimeout(timer)
-      subscription.dispose()
-    }
-  }, [model])
 
   const rendered = useMemo(() => {
     const missing: string[] = []

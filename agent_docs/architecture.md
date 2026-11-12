@@ -352,10 +352,10 @@ the editor shows it. Replace All confirms, applies the same regex to open
 buffers as an undoable edit and saves them, then asks main to rewrite the
 closed files.
 
-## Viewers: images, PDFs, Markdown preview
+## Viewers: images, PDFs, Markdown and SVG previews
 
 Files the editor cannot show as text open in a viewer instead of a buffer.
-`src/shared/viewers.ts` decides by extension (`viewerKind`: images and PDF)
+`src/shared/viewers.ts` decides by extension (`viewerKind`: raster images and PDF)
 and holds the scheme both sides agree on. A viewer tab is an ordinary path
 in the layout with no model behind it; `openFile` skips `ensureBuffer` for
 it, `restoreLayout` checks it still exists with `inspectPath`, and move,
@@ -373,7 +373,13 @@ close, and hot exit leave it alone because it is never dirty.
   outside it first.
 - A `files-changed` event bumps `workspaceStore.fileVersion` for each
   path; a viewer showing that path appends it to the URL and reloads.
-- Markdown files stay text. Toggle Markdown Preview (`⌘⇧V`, or the
+- An SVG is text too: `viewerKind` leaves it to the editor (as XML), its
+  changes diff as text, and `previewKind` gives it the same toggle as
+  Markdown. `SvgPreview` in `FileViewer.tsx` puts the buffer into the image
+  view as a `data:` URL, so unsaved edits show and nothing needs
+  sanitizing: an image document runs no scripts and loads nothing from
+  outside itself. A vector image scales up to fit the pane.
+- Markdown files stay text. Toggle Preview (`⌘⇧V`, or the
   Preview/Edit button in the status bar) swaps the active tab between the
   editor and `components/MarkdownView.tsx`, which
   renders the buffer (so unsaved edits show) with `marked`, sanitizes it

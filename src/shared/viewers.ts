@@ -26,16 +26,26 @@ export function extensionOf(path: string): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
 }
 
-/** Which viewer shows this file, or null for anything the editor handles as text. */
+/**
+ * Which viewer shows this file, or null for anything the editor handles as
+ * text. An SVG is text: it opens in the editor and has a preview instead.
+ */
 export function viewerKind(path: string): ViewerKind | null {
   const extension = extensionOf(path)
+  if (extension === 'svg') return null
   if (extension in IMAGE_TYPES) return 'image'
   if (extension === 'pdf') return 'pdf'
   return null
 }
 
-export function isMarkdown(path: string): boolean {
-  return MARKDOWN_EXTENSIONS.has(extensionOf(path))
+export type PreviewKind = 'markdown' | 'svg'
+
+/** Text files with a rendered preview in the same tab (Toggle Preview). */
+export function previewKind(path: string): PreviewKind | null {
+  const extension = extensionOf(path)
+  if (MARKDOWN_EXTENSIONS.has(extension)) return 'markdown'
+  if (extension === 'svg') return 'svg'
+  return null
 }
 
 /** Content type the scheme handler sends; anything unknown goes out as plain bytes. */
