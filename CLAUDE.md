@@ -24,7 +24,7 @@ that adds or removes a feature updates its row.
 
 ## Stack and layout
 
-Electron 39, electron-vite, React 19, TypeScript, npm. Three contexts:
+Electron 45, electron-vite, React 19, TypeScript, npm. Three contexts:
 
 - `src/main/` runs in Node: window, menus, the tree's context menu,
   filesystem, IPC handlers, search, and the workspace (folder watcher, file
