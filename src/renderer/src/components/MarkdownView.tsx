@@ -113,6 +113,11 @@ export function MarkdownView({
     const body = bodyRef.current
     if (!body) return
     const fragment = DOMPurify.sanitize(rendered.html, { RETURN_DOM_FRAGMENT: true })
+    // Null only where DOMPurify cannot run at all; show nothing over raw HTML.
+    if (!fragment) {
+      body.replaceChildren()
+      return
+    }
     const dir = dirname(path)
     for (const image of fragment.querySelectorAll('img')) {
       const src = image.getAttribute('src') ?? ''

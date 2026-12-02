@@ -54,7 +54,7 @@ export function CommitView({ sha, settings, themeId, onOpenFile }: Props): React
   // have no hunks and show only in the list above.
   const items = useMemo<CodeViewItem<undefined>[]>(() => {
     if (!detail?.patch) return []
-    const parsed = parsePatchFiles(detail.patch, `commit-${sha}`)
+    const parsed = parsePatchFiles(detail.patch, { cacheKeyPrefix: `commit-${sha}` })
     const result: CodeViewItem<undefined>[] = []
     for (const patch of parsed) {
       for (const fileDiff of patch.files) {
