@@ -1,7 +1,8 @@
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import { defineConfig } from 'electron-vite'
-import react from '@vitejs/plugin-react'
+import babel from '@rolldown/plugin-babel'
+import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 
 export default defineConfig({
   main: {
@@ -38,6 +39,7 @@ export default defineConfig({
     // The React Compiler memoizes components and callbacks automatically, so
     // App's state changes no longer re-render the whole tree. The lint rules
     // in eslint.config.mjs are the compiler's own, so lint-clean code compiles.
-    plugins: [react({ babel: { plugins: ['babel-plugin-react-compiler'] } })]
+    // plugin-react 6 no longer runs Babel itself, so the compiler gets its own.
+    plugins: [react(), babel({ presets: [reactCompilerPreset()] })]
   }
 })
