@@ -258,8 +258,17 @@ How a run gets the same numbers each time (`measureCounts()` in
   at the end of line 1, two animation frames apart, and the typing window
   closes on the last frame, before Monaco's cursor animation starts.
 
-`perf:check` does one run. A count above its baseline fails, and the output
-names it with both values. A count below its baseline is written into the
+- Pointer events are dropped in the page before any handler sees them. The
+  window can open under the real pointer, and a mousemove over it ran
+  React's and Monaco's mouse handlers: 25 more boot functions on the runs
+  where it happened, which looked like a stale baseline.
+
+`perf:check` does one run, and up to two more when a count reads high: noise
+only adds work (a timer or reply landing inside a window on a busy machine),
+so the lowest reading of each count stands. A count still above its baseline
+fails, and the output names it with both values. `PERF_DUMP=<path prefix>`
+writes the names of the boot functions each run counted, to diff a high run
+against a low one. A count below its baseline is written into the
 file and reported as lowered: commit that with the change, it is the win. A
 deliberate increase (a new language or theme grows `rendererBytes`, a new
 dependency grows the boot) is accepted with `npm run perf:check -- --update`,
@@ -269,8 +278,9 @@ commit. It builds nothing, so run `npm run build` first. It is not in CI.
 A metric gets a `tolerance` only where one is unavoidable, and it should
 stay tiny. `typingStyleRecalcs` has 1: over 20-odd runs it read 40 or 41,
 one recalc landing inside or just after the window depending on frame
-timing. Everything else matched exactly across runs, including with the
-CPU throttled 4x.
+timing. `bootFunctions` has 1 for the same reason: one scheduler function
+runs or not. Everything else matched exactly across runs, including with
+the CPU throttled 4x.
 
 To add a count, put it in `measureCounts()`, then run
 `npm run perf counts 10`, which prints every run and names any count that

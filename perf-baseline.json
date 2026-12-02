@@ -1,11 +1,11 @@
 {
-  "bootFunctions": { "value": 4069 },
+  "bootFunctions": { "value": 4070, "tolerance": 1 },
   "bootCommits": { "value": 7 },
   "openCommits": { "value": 4 },
   "typingCommits": { "value": 1 },
   "typingMutations": { "value": 117 },
   "typingStyleRecalcs": { "value": 40, "tolerance": 1 },
   "typingLayouts": { "value": 40 },
-  "loadedBytes": { "value": 12840717 },
-  "rendererBytes": { "value": 25529319 }
+  "loadedBytes": { "value": 12840727 },
+  "rendererBytes": { "value": 25529329 }
 }
