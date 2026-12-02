@@ -1481,10 +1481,12 @@ try {
     await cliPage.keyboard.type('hello from the cli')
     await command(cliPage, 'save')
     const created = path.join(cliDir, 'fresh-note.md')
-    for (let i = 0; i < 40 && !fs.existsSync(created); i++) await page.waitForTimeout(250)
-    if (!fs.readFileSync(created, 'utf8').includes('hello from the cli')) {
-      throw new Error('the new file was not written')
-    }
+    // Wait for the text, not the file: it can exist for a moment before the
+    // save has put anything in it.
+    const written = () =>
+      fs.existsSync(created) && fs.readFileSync(created, 'utf8').includes('hello from the cli')
+    for (let i = 0; i < 40 && !written(); i++) await page.waitForTimeout(250)
+    if (!written()) throw new Error('the new file was not written')
   })
 
   await step('reads standard input into an untitled buffer', async () => {

@@ -159,14 +159,15 @@ async function measureCounts(folder) {
 
     // Boot is a reload, so the hook and coverage are in place before the
     // first script runs. Main already has the folder open, which a cold
-    // launch does not. The renderer runs at a quarter speed here: whether
+    // launch does not. The renderer runs at a twelfth of its speed here: whether
     // git and tree replies from main beat its own startup decides a few of
     // Monaco's option-change handlers and one React commit, and at full
     // speed that race goes both ways on a fast machine. Slowed down, main
-    // always wins (checked at 2x, 4x and 12x).
+    // always wins. 4x was enough on an idle machine but not a busy one,
+    // where main is slowed too.
     await cdp.send('Profiler.enable')
     await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false })
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 12 })
     await page.reload()
     await page.waitForSelector('.tree-list', { timeout: 30_000 })
     await settle(page, 1500)
@@ -415,8 +416,11 @@ if (mode === 'boot') {
       ([name, value]) =>
         baseline[name] && value > baseline[name].value + (baseline[name].tolerance ?? 0)
     )
-  for (let extra = 0; extra < 2 && !update && over(); extra++) {
-    console.log('perf:check: a count read high, measuring again.')
+  // --update always takes all three, so noise is never written down.
+  for (let extra = 0; extra < 2 && (update || over()); extra++) {
+    console.log(
+      `perf:check: ${update ? 'measuring again for --update' : 'a count read high, measuring again'}.`
+    )
     const again = await measureCounts(folder)
     for (const name of Object.keys(now)) now[name] = Math.min(now[name], again[name])
   }

@@ -248,11 +248,12 @@ How a run gets the same numbers each time (`measureCounts()` in
   React DevTools stand-in (`__REACT_DEVTOOLS_GLOBAL_HOOK__`, which
   production react-dom reports every commit to) and coverage are in place
   before the first script runs.
-- The renderer runs at a quarter speed for boot
+- The renderer runs at a twelfth of its speed for boot
   (`Emulation.setCPUThrottlingRate`). At full speed, whether main's git and
   tree replies beat the renderer's own startup decides a few of Monaco's
   option-change handlers and one React commit, and a fast machine goes both
-  ways. Throttled, main always wins; 2x, 4x and 12x all agree.
+  ways. Throttled, main always wins. It was 4x until a machine busy with
+  other work slowed main as well and the race came back; 12x held there.
 - The file opens through the Open File command (`HYPERTEXT_OPEN_FILE_PATH`),
   so no mouse hovers anything. The keys are Enter and `// nineteen keys ok`
   at the end of line 1, two animation frames apart, and the typing window
@@ -272,7 +273,7 @@ against a low one. A count below its baseline is written into the
 file and reported as lowered: commit that with the change, it is the win. A
 deliberate increase (a new language or theme grows `rendererBytes`, a new
 dependency grows the boot) is accepted with `npm run perf:check -- --update`,
-which takes every value as measured and keeps the tolerances; say why in the
+which takes the lowest of three runs and keeps the tolerances; say why in the
 commit. It builds nothing, so run `npm run build` first. It is not in CI.
 
 A metric gets a `tolerance` only where one is unavoidable, and it should
@@ -280,7 +281,7 @@ stay tiny. `typingStyleRecalcs` has 1: over 20-odd runs it read 40 or 41,
 one recalc landing inside or just after the window depending on frame
 timing. `bootFunctions` has 1 for the same reason: one scheduler function
 runs or not. Everything else matched exactly across runs, including with
-the CPU throttled 4x.
+the CPU throttled.
 
 To add a count, put it in `measureCounts()`, then run
 `npm run perf counts 10`, which prints every run and names any count that
