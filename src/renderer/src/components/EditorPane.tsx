@@ -3,6 +3,7 @@ import * as monaco from 'monaco-editor'
 import type { Settings } from '@shared/settings'
 
 const LARGE_FILE_CHARS = 5_000_000
+const PROSE_LANGUAGES = new Set(['markdown', 'mdx', 'plaintext'])
 
 interface Props {
   model: monaco.editor.ITextModel | null
@@ -75,21 +76,18 @@ export function EditorPane({ model, settings, hidden = false, onReady }: Props):
     // Above Monaco's own 5 MB bracket-pair cutoff, drop the features that
     // scan the whole document on the main thread per cursor move or edit.
     const large = model !== null && model.getValueLength() > LARGE_FILE_CHARS
-    editor.updateOptions(
-      large
-        ? {
-            occurrencesHighlight: 'off',
-            folding: false,
-            minimap: { enabled: settings.minimap, renderCharacters: false },
-            wordBasedSuggestions: 'off'
-          }
-        : {
-            occurrencesHighlight: 'singleFile',
-            folding: true,
-            minimap: { enabled: settings.minimap, renderCharacters: true },
-            wordBasedSuggestions: 'currentDocument'
-          }
-    )
+    // Prose gets no popup while typing: with no language service behind it,
+    // the list is only words already in the file. Ctrl+Space still asks.
+    // Code goes back to Monaco's default (undefined), not `true`, which
+    // would also turn the popup on inside comments and strings.
+    const prose = model !== null && PROSE_LANGUAGES.has(model.getLanguageId())
+    editor.updateOptions({
+      occurrencesHighlight: large ? 'off' : 'singleFile',
+      folding: !large,
+      minimap: { enabled: settings.minimap, renderCharacters: !large },
+      wordBasedSuggestions: large ? 'off' : 'currentDocument',
+      quickSuggestions: prose ? false : undefined
+    })
     if (model) {
       const saved = viewStates.current.get(model.uri.toString())
       if (saved) editor.restoreViewState(saved)

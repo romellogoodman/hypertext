@@ -26,6 +26,13 @@ Monaco's own document formatters (TypeScript, and the JSON, CSS, and HTML
 services) because Prettier is the formatter; see "Formatting" in
 `architecture.md`.
 
+Markdown, MDX, and plain text turn `quickSuggestions` off (`EditorPane.tsx`,
+set when the model is swapped in). Nothing serves those languages, so the
+popup was only words already in the file, opening on every word of prose.
+Ctrl+Space still asks for it. Code goes back to the default by passing
+`undefined`, not `true`: `true` also turns the popup on inside comments and
+strings, which the perf check caught as four times the typing mutations.
+
 ## Highlighting comes from Shiki, not Monaco
 
 Monaco's built-in tokenizers (Monarch) are approximations. hypertext instead

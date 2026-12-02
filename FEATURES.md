@@ -81,6 +81,7 @@ Keys are macOS. Menu paths use the item labels from `commands.ts`.
 | Indentation in the status bar: size, tabs or spaces, convert the file, detect again        | click `Spaces: 2`                                                   | shows indentation in the status bar and changes it from the menu                |
 | Binary files and files over 20 MB refused with a status bar notice                         | automatic                                                           | refuses a binary file with a status bar notice                                  |
 | Files over 5 MB run light: no occurrence highlights, folding, minimap text, or suggestions | automatic                                                           | none                                                                            |
+| Markdown, MDX, and plain text show no suggestions while typing                             | automatic; `⌃Space` still asks                                      | none                                                                            |
 | Lines over 20,000 characters are not tokenized                                             | automatic                                                           | none                                                                            |
 | The cursor jumps instead of gliding                                                        | Monaco's default                                                    | none                                                                            |
 
