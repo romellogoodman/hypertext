@@ -71,7 +71,9 @@ function main() {
   fs.rmSync(bundle, { recursive: true, force: true })
   // mv keeps the bundle's symlinks and extended attributes, even across volumes.
   run('mv', [source, dir])
-  run(LSREGISTER, ['-u', source])
+  // Forget the path in dist. Best effort: lsregister exits 1 (-10814) when
+  // the path is gone and was never registered, which is the state we want.
+  spawnSync(LSREGISTER, ['-u', source], { stdio: 'ignore' })
   run(LSREGISTER, ['-f', bundle])
   const cli = path.join(
     bundle,
