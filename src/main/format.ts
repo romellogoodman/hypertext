@@ -34,6 +34,6 @@ export async function formatText(
     // Prettier's syntax errors carry a code frame after the first line; the
     // status bar only has room for the line.
     const message = error instanceof Error ? error.message : String(error)
-    throw new Error(message.split('\n')[0])
+    throw new Error(message.split('\n')[0], { cause: error })
   }
 }

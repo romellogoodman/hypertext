@@ -946,7 +946,7 @@ export async function remoteInfo(root: string): Promise<GitRemoteInfo> {
 
 export async function ignore(root: string, pattern: string): Promise<void> {
   const file = path.join(root, '.gitignore')
-  let current = ''
+  let current: string
   try {
     current = await fsp.readFile(file, 'utf8')
   } catch {

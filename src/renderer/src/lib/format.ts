@@ -57,7 +57,7 @@ export async function requestFormat(
   try {
     return await window.api.formatText(request)
   } catch (error) {
-    throw new Error(ipcErrorMessage(error))
+    throw new Error(ipcErrorMessage(error), { cause: error })
   }
 }
 

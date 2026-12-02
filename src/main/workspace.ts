@@ -50,7 +50,7 @@ class IgnoreTree {
       const text = fs.readFileSync(path.join(this.root, dirRel, '.gitignore'), 'utf8')
       matcher = ignore().add(text)
     } catch {
-      matcher = null
+      // No .gitignore here.
     }
     this.matchers.set(dirRel, matcher)
     return matcher
