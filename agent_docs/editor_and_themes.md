@@ -4,7 +4,7 @@ Everything in this file lives in `src/renderer/src/lib/monaco.ts` unless noted.
 
 ## Monaco
 
-The editor is `monaco-editor` 0.56, imported in full. Each editor group owns
+The editor is `monaco-editor` 0.58, imported in full. Each editor group owns
 one `EditorPane.tsx`, which creates a Monaco instance for the life of that
 group and swaps models into it; view state (scroll, cursor) is saved per
 model so switching files feels stable. Models are shared, so the same file in
@@ -18,7 +18,7 @@ picks one by label. The import specifiers go through monaco-editor's package
 `monaco-editor/esm/vs/...`. The wrong form fails at build time with "Rollup
 failed to resolve import".
 
-In 0.56 the TypeScript service defaults are exported at the top level:
+Since 0.56 the TypeScript service defaults are exported at the top level:
 `monaco.typescript.typescriptDefaults`, not `monaco.languages.typescript`.
 Semantic validation is switched off there because there is no project to
 resolve imports against; syntax errors still show. The same block turns off

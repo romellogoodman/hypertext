@@ -265,22 +265,24 @@ How a run gets the same numbers each time (`measureCounts()` in
   where it happened, which looked like a stale baseline.
 
 `perf:check` does one run, and up to two more when a count reads high: noise
-only adds work (a timer or reply landing inside a window on a busy machine),
+mostly adds work (a timer or reply landing inside a window on a busy machine),
 so the lowest reading of each count stands. A count still above its baseline
 fails, and the output names it with both values. `PERF_DUMP=<path prefix>`
 writes the names of the boot functions each run counted, to diff a high run
-against a low one. A count below its baseline is written into the
+against a low one. A count below its baseline is measured once more, since
+now and then a run does less by luck, and if it holds it is written into the
 file and reported as lowered: commit that with the change, it is the win. A
 deliberate increase (a new language or theme grows `rendererBytes`, a new
 dependency grows the boot) is accepted with `npm run perf:check -- --update`,
-which takes the lowest of three runs and keeps the tolerances; say why in the
+which takes the middle of three runs and keeps the tolerances; say why in the
 commit. It builds nothing, so run `npm run build` first. It is not in CI.
 
 A metric gets a `tolerance` only where one is unavoidable, and it should
 stay tiny. `typingStyleRecalcs` has 1: over 20-odd runs it read 40 or 41,
 one recalc landing inside or just after the window depending on frame
 timing. `bootFunctions` has 1 for the same reason: one scheduler function
-runs or not. Everything else matched exactly across runs, including with
+runs or not. `bootCommits` has 1 since Monaco 0.58: main's replies land in
+one React batch or two. Everything else matched exactly across runs, including with
 the CPU throttled.
 
 To add a count, put it in `measureCounts()`, then run

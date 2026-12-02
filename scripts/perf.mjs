@@ -407,22 +407,34 @@ if (mode === 'boot') {
     ? JSON.parse(fs.readFileSync(baselineFile, 'utf8'))
     : {}
   const folder = fixtureCopy()
-  const now = await measureCounts(folder)
-  // Noise only ever adds work (a timer or reply landing inside a window on a
-  // busy machine), so a count that reads high gets up to two more runs and
-  // the lowest reading of each count stands.
-  const over = () =>
-    Object.entries(now).some(
-      ([name, value]) =>
-        baseline[name] && value > baseline[name].value + (baseline[name].tolerance ?? 0)
+  let now = await measureCounts(folder)
+  const against = (compare) =>
+    Object.keys(now).filter((name) => baseline[name] && compare(now[name], baseline[name]))
+  if (update) {
+    // The middle of three, so neither a busy run nor a lucky one is written down.
+    const runs = [now, await measureCounts(folder), await measureCounts(folder)]
+    now = Object.fromEntries(
+      Object.keys(now).map((name) => [name, runs.map((run) => run[name]).sort((a, b) => a - b)[1]])
     )
-  // --update always takes all three, so noise is never written down.
-  for (let extra = 0; extra < 2 && (update || over()); extra++) {
-    console.log(
-      `perf:check: ${update ? 'measuring again for --update' : 'a count read high, measuring again'}.`
-    )
-    const again = await measureCounts(folder)
-    for (const name of Object.keys(now)) now[name] = Math.min(now[name], again[name])
+  } else {
+    // Noise mostly adds work (a timer or reply landing inside a window on a
+    // busy machine), so a count that reads high gets up to two more runs and
+    // the lowest reading of each count stands.
+    const high = () => against((value, base) => value > base.value + (base.tolerance ?? 0))
+    for (let extra = 0; extra < 2 && high().length > 0; extra++) {
+      console.log('perf:check: a count read high, measuring again.')
+      const again = await measureCounts(folder)
+      for (const name of Object.keys(now)) now[name] = Math.min(now[name], again[name])
+    }
+    // A count that reads low has to do it twice before the baseline moves:
+    // now and then main's replies land in one React batch and a run does
+    // less, and a baseline lowered to that fails every ordinary run after.
+    const low = against((value, base) => value < base.value)
+    if (low.length > 0 && high().length === 0) {
+      console.log('perf:check: a count read low, measuring again to confirm.')
+      const again = await measureCounts(folder)
+      for (const name of low) now[name] = Math.max(now[name], again[name])
+    }
   }
   fs.rmSync(folder, { recursive: true, force: true })
 
