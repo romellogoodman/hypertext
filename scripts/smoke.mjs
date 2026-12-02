@@ -735,6 +735,26 @@ try {
     if (onDisk !== 'before after') throw new Error(`file on disk is ${JSON.stringify(onDisk)}`)
   })
 
+  await step('keeps the suggestion popup out of prose until asked', async () => {
+    // smoke-edit.txt holds "before after", so a word list would have "before".
+    const popup = () => page.locator('.suggest-widget.visible').count()
+    await page.locator('.monaco-editor .view-lines').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' bef', { delay: 50 })
+    await page.waitForTimeout(600)
+    if ((await popup()) !== 0) throw new Error('suggestions opened while typing plain text')
+    await page.keyboard.press('Control+Space')
+    await page.waitForSelector('.suggest-widget.visible', { timeout: 5_000 })
+    await page.keyboard.press('Escape')
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace')
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('save').click())
+    await page.waitForFunction(() => !document.querySelector('.dirty-dot'), null, {
+      timeout: 5_000
+    })
+    const onDisk = fs.readFileSync(path.join(folder, 'smoke-edit.txt'), 'utf8')
+    if (onDisk !== 'before after') throw new Error(`file on disk is ${JSON.stringify(onDisk)}`)
+  })
+
   await step('reloads a clean buffer when its file changes on disk', async () => {
     const target = path.join(folder, 'smoke-edit.txt')
     fs.writeFileSync(target, 'changed outside')
@@ -897,6 +917,51 @@ try {
     await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu().getMenuItemById('show-explorer').click()
     )
+  })
+
+  await step('publishes, pulls, and pushes against a local remote', async () => {
+    if (!hasRepo) return
+    const until = async (what, done) => {
+      for (let i = 0; i < 60 && !done(); i++) await page.waitForTimeout(250)
+      if (!done()) throw new Error(what)
+    }
+    const remote = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-remote-'))
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'hypertext-elsewhere-'))
+    const gitIn = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+    gitIn(remote, 'init', '-q', '--bare', '-b', 'main')
+    gitOut('remote', 'add', 'origin', remote)
+    // No upstream yet, so Push publishes the branch.
+    await command(page, 'git-push')
+    await until('the branch was not published', () => {
+      try {
+        return gitIn(remote, 'rev-parse', 'main') === gitOut('rev-parse', 'HEAD')
+      } catch {
+        return false
+      }
+    })
+    if (gitOut('rev-parse', '--abbrev-ref', '@{upstream}') !== 'origin/main')
+      throw new Error('publishing set no upstream')
+    // A commit made in another clone arrives with Pull. The app learns of
+    // the upstream on its next status refresh, so ask until it has.
+    gitIn(elsewhere, 'clone', '-q', remote, '.')
+    gitIn(elsewhere, 'config', 'user.name', 'smoke')
+    gitIn(elsewhere, 'config', 'user.email', 'smoke@example.com')
+    gitIn(elsewhere, 'commit', '-q', '--allow-empty', '-m', 'From elsewhere')
+    gitIn(elsewhere, 'push', '-q')
+    for (let i = 0; i < 10 && gitOut('log', '-1', '--format=%s') !== 'From elsewhere'; i++) {
+      await command(page, 'git-pull')
+      await page.waitForTimeout(1000)
+    }
+    if (gitOut('log', '-1', '--format=%s') !== 'From elsewhere')
+      throw new Error('pull did not bring the remote commit')
+    // A commit made here leaves with Push.
+    gitOut('commit', '-q', '--allow-empty', '-m', 'Local work')
+    await command(page, 'git-push')
+    await until(
+      'push did not reach the remote',
+      () => gitIn(remote, 'log', '-1', '--format=%s', 'main') === 'Local work'
+    )
+    for (const dir of [remote, elsewhere]) fs.rmSync(dir, { recursive: true, force: true })
   })
 
   await step('opens a file from Go to File', async () => {
