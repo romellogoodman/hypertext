@@ -2267,6 +2267,10 @@ export default function App(): React.JSX.Element {
               : null
           }
           onTogglePreview={togglePreview}
+          livePreview={
+            activePath && isLiveMarkdown(activePath) ? settings.markdownLivePreview : null
+          }
+          onToggleLivePreview={toggleLivePreview}
           notice={
             notice ??
             (activePath && conflicts.has(activePath)

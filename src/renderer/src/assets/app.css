@@ -820,10 +820,16 @@ kbd {
   color: var(--fg-editor);
 }
 
-.preview-toggle {
+.preview-toggle,
+.live-toggle {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+.live-toggle[aria-pressed='true'] {
+  background: var(--bg-hover);
+  color: var(--fg-editor);
 }
 
 .theme-picker {

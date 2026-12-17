@@ -1341,9 +1341,11 @@ try {
       null,
       { timeout: 5_000 }
     )
-    await app.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById('toggle-live-preview').click()
-    )
+    // Back to the source through the status bar's Live button, pressed while on.
+    const live = page.locator('.statusbar .live-toggle')
+    if ((await live.getAttribute('aria-pressed')) !== 'true')
+      throw new Error('the Live button should read pressed')
+    await live.click()
     await page.waitForFunction(
       () =>
         !document.querySelector('.live-preview') &&

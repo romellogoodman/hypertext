@@ -1,4 +1,4 @@
-import { Code, Eye, GitBranch } from 'react-feather'
+import { Code, Edit3, Eye, GitBranch } from 'react-feather'
 import type { ThemeInfo } from '../lib/monaco'
 import { displayName, isVirtual, relativeTo } from '../lib/paths'
 import { useGit } from '../lib/workspaceStore'
@@ -13,6 +13,9 @@ interface Props {
   /** For a Markdown or SVG tab, what it shows now; null for anything else. */
   previewMode: 'editor' | 'preview' | null
   onTogglePreview: () => void
+  /** For a Markdown or MDX tab, whether live preview is on; null for anything else. */
+  livePreview: boolean | null
+  onToggleLivePreview: () => void
   notice: string | null
   themeId: string
   themes: ThemeInfo[]
@@ -28,6 +31,8 @@ export function StatusBar({
   indent,
   previewMode,
   onTogglePreview,
+  livePreview,
+  onToggleLivePreview,
   notice,
   themeId,
   themes,
@@ -76,6 +81,18 @@ export function StatusBar({
           </button>
         )}
         {language && <span className="language">{language}</span>}
+        {livePreview !== null && (
+          <button
+            type="button"
+            className="statusbar-item live-toggle"
+            aria-pressed={livePreview}
+            title={livePreview ? 'Back to the Markdown source (⌥⌘V)' : 'Edit in live preview (⌥⌘V)'}
+            onClick={onToggleLivePreview}
+          >
+            <Edit3 size={12} strokeWidth={2} aria-hidden="true" />
+            Live
+          </button>
+        )}
         {previewMode && (
           <button
             type="button"

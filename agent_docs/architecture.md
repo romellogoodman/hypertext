@@ -391,7 +391,8 @@ close, and hot exit leave it alone because it is never dirty.
   set of tabs in preview lives in `App.tsx` (`previewPaths`) and is not
   persisted.
 - Live preview is the other way to see Markdown, and it edits. It is a
-  setting (`markdownLivePreview`, flipped by Toggle Live Preview, `⌥⌘V`),
+  setting (`markdownLivePreview`, flipped by Toggle Live Preview, `⌥⌘V`, or
+  the Live button in the status bar),
   so every `.md`, `.markdown`, and `.mdx` tab follows it. The
   reading preview wins when both apply. See "Live preview" in
   `editor_and_themes.md`.
