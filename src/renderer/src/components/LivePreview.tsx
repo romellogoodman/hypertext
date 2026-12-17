@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type * as monaco from 'monaco-editor'
-import { fileUrl } from '@shared/viewers'
+import { extensionOf, fileUrl } from '@shared/viewers'
 import type { Settings } from '@shared/settings'
 import type { EditorRuntime } from '../lib/monaco'
 import {
@@ -77,6 +77,7 @@ export function LivePreview({
           const { path: file, version: v } = latest.current
           return fileUrl(resolveRelative(dirname(file), decodePath(src)), v)
         },
+        mdx: extensionOf(path) === 'mdx',
         openLink(href) {
           if (href.startsWith('#')) return
           // Main's window-open handler sends a URL to the default browser.

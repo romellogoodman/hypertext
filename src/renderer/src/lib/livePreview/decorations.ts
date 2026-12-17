@@ -23,6 +23,8 @@ export interface LivePreviewOptions {
   resolveImage: (src: string) => string
   /** Follow a link's target: another file, a `#heading`, or a URL. */
   openLink: (href: string) => void
+  /** The file is MDX: its JavaScript and JSX show as code. */
+  mdx: boolean
 }
 
 class CheckboxWidget extends WidgetType {
@@ -112,6 +114,7 @@ const quoteLine = Decoration.line({ class: 'cm-lp-quote' })
 const codeLine = Decoration.line({ class: 'cm-lp-code' })
 const codeFirst = Decoration.line({ class: 'cm-lp-code cm-lp-code-first' })
 const codeLast = Decoration.line({ class: 'cm-lp-code cm-lp-code-last' })
+const codeOnly = Decoration.line({ class: 'cm-lp-code cm-lp-code-first cm-lp-code-last' })
 const tableLine = Decoration.line({ class: 'cm-lp-table' })
 const fence = Decoration.mark({ class: 'cm-lp-fence' })
 const inlineCode = Decoration.mark({ class: 'cm-lp-inline-code' })
@@ -264,6 +267,25 @@ function build(view: EditorView, options: LivePreviewOptions): DecorationSet {
             }
             return false
           }
+          case 'MdxEsm':
+          case 'MdxJsx':
+          case 'MdxFlowExpression':
+            eachLine(state, node, out, (line, first, last) =>
+              first === last
+                ? codeOnly
+                : line === first
+                  ? codeFirst
+                  : line === last
+                    ? codeLast
+                    : codeLine
+            )
+            return false
+          case 'MdxExpression':
+            out.push(inlineCode.range(node.from, node.to))
+            return false
+          case 'HTMLTag':
+            if (options.mdx) out.push(inlineCode.range(node.from, node.to))
+            return false
           case 'Table':
             eachLine(state, node, out, () => tableLine)
             return false

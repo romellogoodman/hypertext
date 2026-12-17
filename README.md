@@ -21,7 +21,7 @@ requests, but you're welcome to fork it.
 - **Prettier formatting** (`⇧⌥F`), and optionally on save
 - **Previews** for Markdown and SVG, plus image and PDF viewers
 - **Markdown live preview** (`⌥⌘V`): edit with the markup hidden away from the
-  cursor, as in Obsidian
+  cursor, as in Obsidian. In MDX, the React parts show as colored code
 - **Hot exit**: quit with unsaved work and it's back next time
 - **Multiple windows**, one folder each, restored on launch
 

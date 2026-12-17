@@ -158,6 +158,7 @@ Keys are macOS. Menu paths use the item labels from `commands.ts`.
 | Relative images and links resolve inside the app; links to other files open them                             | click in the preview                                                    | toggles a Markdown preview in the same tab             |
 | Anchor links scroll to GitHub-style heading ids                                                              | click a `#section` link                                                 | toggles a Markdown preview in the same tab             |
 | Markdown live preview: markup hides away from the cursor, checkboxes toggle, images and code render in place | `⌥⌘V`, View > Toggle Live Preview, or the setting                       | edits Markdown in live preview, with the markup hidden |
+| MDX in live preview: imports, exports, JSX, and `{expressions}` show as tsx-colored code                     | open an `.mdx` file with live preview on                                | shows the React parts of MDX as code in live preview   |
 | SVGs open as text (XML) with a preview of the buffer in the same tab                                         | `⇧⌘V`, View > Toggle Preview, the Preview/Edit button in the status bar | opens an SVG as text and toggles its preview           |
 
 ## Settings

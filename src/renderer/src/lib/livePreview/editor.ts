@@ -1,4 +1,4 @@
-import { Compartment, EditorSelection, EditorState, type Extension } from '@codemirror/state'
+import { Compartment, EditorSelection, EditorState, Prec, type Extension } from '@codemirror/state'
 import { EditorView, drawSelection, keymap, highlightActiveLine } from '@codemirror/view'
 import { defaultKeymap, indentWithTab } from '@codemirror/commands'
 import {
@@ -16,19 +16,18 @@ import type { EditorRuntime } from '../monaco'
 import { modelSync } from './sync'
 import { livePreview, type LivePreviewOptions } from './decorations'
 import { codeHighlight } from './codeHighlight'
+import { Mdx } from './mdx'
 
 // A CodeMirror 6 editor for Markdown tabs in live preview, bound to the same
 // Monaco model a source tab edits. The language is @lezer/markdown with
 // GitHub's extensions (tables, task lists, strikethrough, autolinks), wrapped
 // directly so @codemirror/lang-markdown and the HTML language it pulls in
-// stay out of the bundle.
+// stay out of the bundle. MDX files add `mdx.ts`, which marks their
+// JavaScript and JSX so they show as code.
 
-const markdown = new Language(
-  defineLanguageFacet({ commentTokens: { block: { open: '<!--', close: '-->' } } }),
-  markdownParser.configure(GFM),
-  [],
-  'markdown'
-)
+const facet = defineLanguageFacet({ commentTokens: { block: { open: '<!--', close: '-->' } } })
+const markdown = new Language(facet, markdownParser.configure(GFM), [], 'markdown')
+const mdx = new Language(facet, markdownParser.configure([GFM, Mdx]), [], 'mdx')
 
 export interface LiveEditorSettings {
   fontSize: number
@@ -78,9 +77,11 @@ function look(settings: LiveEditorSettings): Extension {
       '.cm-lp-code-last': { borderRadius: '0 0 6px 6px', paddingBottom: '4px' },
       '.cm-lp-code-first.cm-lp-code-last': { borderRadius: '6px' },
       '.cm-lp-inline-code': {
+        // No padding: the box is cut into a piece per colored token, and
+        // padding on each piece would open gaps inside the code.
+        ...code,
         backgroundColor: 'var(--bg-pill)',
-        borderRadius: '4px',
-        padding: '0.1em 0.2em'
+        borderRadius: '3px'
       },
       '.cm-lp-fence': { color: 'var(--fg-muted)', opacity: '0.6' },
       '.cm-lp-quote': {
@@ -154,7 +155,7 @@ export function createLiveEditor(
     state: EditorState.create({
       doc: model.getValue(),
       extensions: [
-        markdown,
+        options.mdx ? mdx : markdown,
         EditorView.lineWrapping,
         drawSelection(),
         highlightActiveLine(),
@@ -162,9 +163,11 @@ export function createLiveEditor(
         search({ top: true }),
         modelSync(model),
         keymap.of([...searchKeymap, ...defaultKeymap, indentWithTab]),
-        livePreview(options),
+        // Higher precedence so its marks (the inline code box) wrap the colored tokens
+        // instead of being split by them.
+        Prec.high(livePreview(options)),
         looks.of(look(settings)),
-        code.of(runtime ? codeHighlight(runtime, themeId) : [])
+        code.of(runtime ? codeHighlight(runtime, themeId, options.mdx) : [])
       ]
     })
   })
@@ -174,7 +177,7 @@ export function createLiveEditor(
       view.dispatch({
         effects: [
           looks.reconfigure(look(next)),
-          code.reconfigure(nextRuntime ? codeHighlight(nextRuntime, nextTheme) : [])
+          code.reconfigure(nextRuntime ? codeHighlight(nextRuntime, nextTheme, options.mdx) : [])
         ]
       })
     },

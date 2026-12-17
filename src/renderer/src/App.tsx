@@ -97,10 +97,10 @@ const LivePreview = lazy(() =>
   import('./components/LivePreview').then((module) => ({ default: module.LivePreview }))
 )
 
-/** Markdown that live preview can show. MDX stays in the source editor. */
+/** Markdown that live preview can show. In MDX, the React parts show as code. */
 function isLiveMarkdown(path: string): boolean {
   const extension = extensionOf(path)
-  return extension === 'md' || extension === 'markdown'
+  return extension === 'md' || extension === 'markdown' || extension === 'mdx'
 }
 
 const buffers = new BufferStore()

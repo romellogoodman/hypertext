@@ -1353,6 +1353,44 @@ try {
     )
   })
 
+  await step('shows the React parts of MDX as code in live preview', async () => {
+    const mdx = path.join(folder, 'docs', 'post.mdx')
+    fs.writeFileSync(
+      mdx,
+      'import { Chart } from \'./Chart\'\n\n# A **post**\n\nInline <Badge tone="new" /> here.\n\n<Chart\n  data={[1, 2]}\n/>\n'
+    )
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('toggle-live-preview').click()
+    )
+    await clickNode('post.mdx')
+    // The import and the JSX block are code lines; the heading is live
+    // Markdown; the inline tag is a code box. All of it colored by tsx.
+    await page.waitForFunction(
+      () => {
+        const lines = [...document.querySelectorAll('.live-preview .cm-line')]
+        const text = (start) => lines.find((line) => line.textContent.startsWith(start))
+        return (
+          text('import')?.classList.contains('cm-lp-code') &&
+          text('<Chart')?.classList.contains('cm-lp-code') &&
+          text('A post') !== undefined &&
+          [...document.querySelectorAll('.live-preview .cm-lp-inline-code')]
+            .map((piece) => piece.textContent)
+            .join('')
+            .includes('<Badge') &&
+          text('import')?.querySelector('[style*="color"]') !== null
+        )
+      },
+      null,
+      { timeout: 10_000 }
+    )
+    await shot('04m-live-preview-mdx')
+    await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('close-tab').click())
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('toggle-live-preview').click()
+    )
+    fs.rmSync(mdx)
+  })
+
   await step('opens an SVG as text and toggles its preview', async () => {
     await clickNode('logo.svg')
     await page.waitForFunction(

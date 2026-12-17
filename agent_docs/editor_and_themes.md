@@ -143,6 +143,14 @@ window that never shows live preview never fetches CodeMirror.
   brackets and URL, quote marks. Bullets, task boxes, rules, and images are
   widgets. It rebuilds on edits, scrolling, selection, and focus. Tables
   stay as monospace text; a grid that edits is a project of its own.
+- **MDX** gets the same parser plus `mdx.ts`, a small `@lezer/markdown`
+  extension: at the top level a block starting with `import`, `export`, a
+  JSX tag, or `{` runs to the next blank line (as MDX reads it), and `{...}`
+  inside a paragraph is an expression. Those nodes, and inline JSX tags
+  (which parse as `HTMLTag`), show as code colored by the tsx grammar. They
+  are never rendered or run. The inline code box has no padding because
+  CodeMirror cuts a mark into a piece per colored token, and padded pieces
+  open gaps in the middle of the code.
 - **Fenced code** is colored by the editor's Shiki highlighter
   (`codeHighlight.ts`, `codeToTokens` with the current theme), cached per
   block. Fences inside a list or quote stay plain because their line

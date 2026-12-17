@@ -7,12 +7,15 @@ import {
   type ViewUpdate
 } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
+import type { SyntaxNode } from '@lezer/common'
+import { MDX_BLOCKS } from './mdx'
 import type { BundledLanguage } from 'shiki'
 import type { EditorRuntime } from '../monaco'
 
 // Fenced code in a live preview is colored by the editor's own Shiki
 // highlighter and theme, the same tokens a Monaco tab or the reading preview
-// would show. A grammar not loaded yet is fetched once and the block
+// would show. In MDX the import/export lines, JSX, and {expressions} are
+// colored as tsx the same way. A grammar not loaded yet is fetched once and the block
 // recolors when it lands.
 
 const refresh = StateEffect.define<null>()
@@ -65,45 +68,77 @@ function spans(runtime: EditorRuntime, themeId: string, lang: string, code: stri
   return out
 }
 
-function build(view: EditorView, runtime: EditorRuntime, themeId: string): DecorationSet {
+/** Whether a grammar is ready; if not, start loading it and recolor when it lands. */
+function ready(view: EditorView, runtime: EditorRuntime, lang: string): boolean {
+  if (unknown.has(lang)) return false
+  if (runtime.highlighter.getLoadedLanguages().includes(lang)) return true
+  if (!loading.has(lang)) {
+    loading.add(lang)
+    runtime.bridge.loadLanguage(lang as BundledLanguage).then(
+      () => {
+        loading.delete(lang)
+        view.dispatch({ effects: refresh.of(null) })
+      },
+      () => {
+        loading.delete(lang)
+        unknown.add(lang)
+      }
+    )
+  }
+  return false
+}
+
+/**
+ * The code to color under a node, with its grammar: a fence's body in the
+ * fence's language, and in MDX, the JavaScript and JSX parts as tsx.
+ */
+function codeIn(
+  state: EditorView['state'],
+  node: SyntaxNode,
+  mdx: boolean
+): { from: number; to: number; lang: string } | null {
+  if (node.name === 'FencedCode') {
+    const info = node.getChild('CodeInfo')
+    const text = node.getChild('CodeText')
+    if (!info || !text) return null
+    const lang = state.sliceDoc(info.from, info.to).trim().split(/\s+/)[0].toLowerCase()
+    return lang ? { from: text.from, to: text.to, lang } : null
+  }
+  if (
+    mdx &&
+    (MDX_BLOCKS.has(node.name) || node.name === 'MdxExpression' || node.name === 'HTMLTag')
+  ) {
+    return { from: node.from, to: node.to, lang: 'tsx' }
+  }
+  return null
+}
+
+const CODE_NODES = new Set(['FencedCode', 'MdxExpression', 'HTMLTag', ...MDX_BLOCKS])
+
+function build(
+  view: EditorView,
+  runtime: EditorRuntime,
+  themeId: string,
+  mdx: boolean
+): DecorationSet {
   const { state } = view
-  const { highlighter } = runtime
-  if (!highlighter.getLoadedThemes().includes(themeId)) return Decoration.none
+  if (!runtime.highlighter.getLoadedThemes().includes(themeId)) return Decoration.none
   const out: Range<Decoration>[] = []
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(state).iterate({
       from,
       to,
-      enter: (node) => {
-        if (node.name !== 'FencedCode') return
-        const block = node.node
-        // Inside a list or quote every code line carries a prefix, so the
-        // offsets would not line up with what Shiki saw. Those stay plain.
-        if (block.parent?.name !== 'Document') return false
-        const info = block.getChild('CodeInfo')
-        const text = block.getChild('CodeText')
-        if (!info || !text) return false
-        const lang = state.sliceDoc(info.from, info.to).trim().split(/\s+/)[0].toLowerCase()
-        if (!lang || unknown.has(lang)) return false
-        if (!highlighter.getLoadedLanguages().includes(lang)) {
-          if (!loading.has(lang)) {
-            loading.add(lang)
-            runtime.bridge.loadLanguage(lang as BundledLanguage).then(
-              () => {
-                loading.delete(lang)
-                view.dispatch({ effects: refresh.of(null) })
-              },
-              () => {
-                loading.delete(lang)
-                unknown.add(lang)
-              }
-            )
-          }
-          return false
-        }
-        const code = state.sliceDoc(text.from, text.to)
-        for (const [start, end, decoration] of spans(runtime, themeId, lang, code)) {
-          out.push(decoration.range(text.from + start, text.from + end))
+      enter: (ref) => {
+        if (!CODE_NODES.has(ref.name)) return
+        const node = ref.node
+        // Inside a list or quote every line of a block carries a prefix, so
+        // the offsets would not line up with what Shiki saw. Those stay plain.
+        if (ref.name === 'FencedCode' && node.parent?.name !== 'Document') return false
+        const code = codeIn(state, node, mdx)
+        if (!code || !ready(view, runtime, code.lang)) return false
+        const text = state.sliceDoc(code.from, code.to)
+        for (const [start, end, decoration] of spans(runtime, themeId, code.lang, text)) {
+          out.push(decoration.range(code.from + start, code.from + end))
         }
         return false
       }
@@ -112,13 +147,13 @@ function build(view: EditorView, runtime: EditorRuntime, themeId: string): Decor
   return Decoration.set(out, true)
 }
 
-export function codeHighlight(runtime: EditorRuntime, themeId: string): Extension {
+export function codeHighlight(runtime: EditorRuntime, themeId: string, mdx: boolean): Extension {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet
 
       constructor(view: EditorView) {
-        this.decorations = build(view, runtime, themeId)
+        this.decorations = build(view, runtime, themeId, mdx)
       }
 
       update(update: ViewUpdate): void {
@@ -128,7 +163,7 @@ export function codeHighlight(runtime: EditorRuntime, themeId: string): Extensio
           syntaxTree(update.startState) !== syntaxTree(update.state) ||
           update.transactions.some((tr) => tr.effects.some((effect) => effect.is(refresh)))
         ) {
-          this.decorations = build(update.view, runtime, themeId)
+          this.decorations = build(update.view, runtime, themeId, mdx)
         }
       }
     },
