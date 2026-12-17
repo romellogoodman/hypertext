@@ -116,3 +116,41 @@ tokenizing above 300k lines (`largeFileOptimizations`).
 Shiki's full bundle references every grammar through dynamic imports, so a
 production build emits about 400 small chunks under `out/renderer/assets`.
 Only the grammars in `SHIKI_LANGUAGES` are ever fetched. This is expected.
+
+## Live preview
+
+Markdown tabs in live preview are CodeMirror 6, not Monaco, because Monaco
+cannot hide or replace text: decorations can dim a `**` but never take it
+out of the line. Obsidian works the same way (a CodeMirror 6 editor whose
+Live Preview is one extension over source mode). The code is in
+`lib/livePreview/` and `components/LivePreview.tsx`, loaded lazily, so a
+window that never shows live preview never fetches CodeMirror.
+
+- **The Monaco model stays the source of truth.** `sync.ts` sends every
+  CodeMirror edit into the model with `pushEditOperations` and every model
+  change made elsewhere (another group, a disk reload, Replace All) back
+  into CodeMirror, converting by line and column so CRLF files line up.
+  Dirty tracking, save, hot exit, and format all keep working on the model.
+  CodeMirror's own history is not loaded: ⌘Z and Edit > Undo call
+  `model.undo()`, and a pause or a different kind of edit starts a new undo
+  step, so undo is shared with any Monaco tab showing the file.
+- **The language** is `@lezer/markdown` with its GFM extensions wrapped in
+  a bare `Language`. `@codemirror/lang-markdown` is left out because it
+  pulls in the HTML language and autocomplete.
+- **Hiding markup** (`decorations.ts`) walks the syntax tree over the
+  visible ranges and replaces marks with nothing or with a widget unless the
+  selection touches them: header marks, emphasis and code marks, a link's
+  brackets and URL, quote marks. Bullets, task boxes, rules, and images are
+  widgets. It rebuilds on edits, scrolling, selection, and focus. Tables
+  stay as monospace text; a grid that edits is a project of its own.
+- **Fenced code** is colored by the editor's Shiki highlighter
+  (`codeHighlight.ts`, `codeToTokens` with the current theme), cached per
+  block. Fences inside a list or quote stay plain because their line
+  prefixes would shift the offsets.
+- **Look**: the theme is CSS variables from `lib/chrome.ts`, so it follows
+  the Shiki theme like the rest of the chrome. Prose uses the window's font
+  at the reading preview's measure (760px); code uses the editor font.
+- `App.tsx` keeps the live editors in `liveEditorsRef` by group, and Go to
+  Line, search results, the command bar's close, and focus moves between
+  groups go to the live editor when a group shows one. Monaco's own actions
+  in the `>` palette still target the hidden Monaco instance.

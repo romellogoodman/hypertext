@@ -77,6 +77,16 @@ export function SettingsView({ settings, onChange, onOpenFile }: Props): React.J
               onChange={(minimap) => onChange({ minimap })}
             />
           </Row>
+          <Row
+            label="Markdown live preview"
+            hint="Markdown files open with their markup hidden away from the cursor: headings, emphasis, links, checkboxes, and images show as they would read. ⌥⌘V switches."
+          >
+            <Toggle
+              checked={settings.markdownLivePreview}
+              name="markdownLivePreview"
+              onChange={(markdownLivePreview) => onChange({ markdownLivePreview })}
+            />
+          </Row>
         </section>
 
         <section>

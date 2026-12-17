@@ -78,7 +78,8 @@ import { CommandBar, type PaletteCommand } from './components/CommandBar'
 import { EmptyState } from './components/EmptyState'
 import { ShortcutsSheet } from './components/ShortcutsSheet'
 import { FileViewer, SvgPreview } from './components/FileViewer'
-import { previewKind, viewerKind } from '@shared/viewers'
+import { extensionOf, previewKind, viewerKind } from '@shared/viewers'
+import type { LiveEditor } from './lib/livePreview/editor'
 
 // Views most sessions never open, each with a library behind it
 // (@pierre/diffs, marked and DOMPurify). They load the first time one shows,
@@ -92,6 +93,15 @@ const CommitView = lazy(() =>
 const MarkdownView = lazy(() =>
   import('./components/MarkdownView').then((module) => ({ default: module.MarkdownView }))
 )
+const LivePreview = lazy(() =>
+  import('./components/LivePreview').then((module) => ({ default: module.LivePreview }))
+)
+
+/** Markdown that live preview can show. MDX stays in the source editor. */
+function isLiveMarkdown(path: string): boolean {
+  const extension = extensionOf(path)
+  return extension === 'md' || extension === 'markdown'
+}
 
 const buffers = new BufferStore()
 
@@ -181,6 +191,12 @@ export default function App(): React.JSX.Element {
     if (editor) editorsRef.current.set(groupId, editor)
     else editorsRef.current.delete(groupId)
   }, [])
+  // The live preview editor a group is showing, if any, in place of its Monaco instance.
+  const liveEditorsRef = useRef(new Map<string, LiveEditor>())
+  const handleLiveReady = useCallback((groupId: string, editor: LiveEditor | null) => {
+    if (editor) liveEditorsRef.current.set(groupId, editor)
+    else liveEditorsRef.current.delete(groupId)
+  }, [])
 
   const dirtyKey = useSyncExternalStore(buffers.subscribe, buffers.dirtyKey)
   const dirty = useMemo(() => new Set(dirtyKey ? dirtyKey.split('\n') : []), [dirtyKey])
@@ -201,6 +217,16 @@ export default function App(): React.JSX.Element {
     (): Editor | null => editorsRef.current.get(layout.activeGroup) ?? null,
     [layout.activeGroup]
   )
+  const activeLiveEditor = useCallback(
+    (): LiveEditor | null => liveEditorsRef.current.get(layout.activeGroup) ?? null,
+    [layout.activeGroup]
+  )
+  /** Focus whichever editor the active group is showing. */
+  const focusActiveEditor = useCallback(() => {
+    const live = activeLiveEditor()
+    if (live) live.view.focus()
+    else activeEditor()?.focus()
+  }, [activeEditor, activeLiveEditor])
 
   // Apply the theme to Monaco and to the surrounding chrome. Themes load on
   // demand, so this waits for the bridge before recoloring.
@@ -449,6 +475,11 @@ export default function App(): React.JSX.Element {
 
   const revealMatch = useCallback(
     (match: SearchMatch) => {
+      const live = activeLiveEditor()
+      if (live) {
+        live.reveal(match.line, match.column, match.length)
+        return
+      }
       const editor = activeEditor()
       if (!editor) return
       const range = new monaco.Range(
@@ -461,7 +492,7 @@ export default function App(): React.JSX.Element {
       editor.revealRangeInCenter(range)
       editor.focus()
     },
-    [activeEditor]
+    [activeEditor, activeLiveEditor]
   )
 
   // A search result was clicked: open the file, then select the match once
@@ -784,7 +815,9 @@ export default function App(): React.JSX.Element {
       }
       if (!best) return
       setActiveGroup(best.id)
-      editorsRef.current.get(best.id)?.focus()
+      const live = liveEditorsRef.current.get(best.id)
+      if (live) live.view.focus()
+      else editorsRef.current.get(best.id)?.focus()
     },
     [layout.activeGroup, groupIds, setActiveGroup]
   )
@@ -1097,6 +1130,11 @@ export default function App(): React.JSX.Element {
 
   const gotoLine = useCallback(
     (line: number, column = 1) => {
+      const live = activeLiveEditor()
+      if (live) {
+        live.reveal(line, column)
+        return
+      }
       const editor = activeEditor()
       const model = editor?.getModel()
       if (!editor || !model) return
@@ -1108,7 +1146,7 @@ export default function App(): React.JSX.Element {
       })
       editor.focus()
     },
-    [activeEditor]
+    [activeEditor, activeLiveEditor]
   )
 
   // A line and column requested for a file that is still opening (the
@@ -1217,8 +1255,8 @@ export default function App(): React.JSX.Element {
 
   const closeBar = useCallback(() => {
     setBar(null)
-    activeEditor()?.focus()
-  }, [activeEditor])
+    focusActiveEditor()
+  }, [focusActiveEditor])
 
   // Delete from the context menu: main confirms and trashes; we close tabs.
   const deletePath = useCallback(
@@ -1350,8 +1388,15 @@ export default function App(): React.JSX.Element {
       else next.add(path)
       return next
     })
-    if (showing) window.setTimeout(() => activeEditor()?.focus(), 0)
-  }, [activePath, previewPaths, activeEditor])
+    if (showing) window.setTimeout(focusActiveEditor, 0)
+  }, [activePath, previewPaths, focusActiveEditor])
+
+  // Toggle Live Preview: every Markdown tab switches between the source
+  // editor and live preview. It is a setting, so the choice sticks.
+  const toggleLivePreview = useCallback(() => {
+    changeSettings({ markdownLivePreview: !settings.markdownLivePreview })
+    window.setTimeout(focusActiveEditor, 0)
+  }, [changeSettings, settings.markdownLivePreview, focusActiveEditor])
 
   // --- Git ---------------------------------------------------------------
 
@@ -1774,6 +1819,9 @@ export default function App(): React.JSX.Element {
         case 'toggle-preview':
           togglePreview()
           break
+        case 'toggle-live-preview':
+          toggleLivePreview()
+          break
         case 'open-settings':
           openSettingsTab()
           break
@@ -1812,6 +1860,7 @@ export default function App(): React.JSX.Element {
       showSearch,
       openSettingsTab,
       togglePreview,
+      toggleLivePreview,
       activeEditor,
       activePath,
       closedTabs,
@@ -2106,6 +2155,25 @@ export default function App(): React.JSX.Element {
                             onOpenFile={(target) => void openFile(target)}
                           />
                         )
+                    } else if (
+                      active &&
+                      model &&
+                      settings.markdownLivePreview &&
+                      isLiveMarkdown(active)
+                    ) {
+                      view = (
+                        <LivePreview
+                          key={active}
+                          groupId={id}
+                          path={active}
+                          model={model}
+                          settings={settings}
+                          runtime={runtime}
+                          themeId={themeId}
+                          onOpenFile={(target) => void openFile(target)}
+                          onReady={handleLiveReady}
+                        />
+                      )
                     }
                     // Holds the pane's background while a lazy view's code loads.
                     if (view)

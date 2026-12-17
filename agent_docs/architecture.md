@@ -390,6 +390,11 @@ close, and hot exit leave it alone because it is never dirty.
   drop them), and a `#section` link scrolls the preview to its heading. The
   set of tabs in preview lives in `App.tsx` (`previewPaths`) and is not
   persisted.
+- Live preview is the other way to see Markdown, and it edits. It is a
+  setting (`markdownLivePreview`, flipped by Toggle Live Preview, `⌥⌘V`),
+  so every `.md` and `.markdown` tab follows it; MDX stays in Monaco. The
+  reading preview wins when both apply. See "Live preview" in
+  `editor_and_themes.md`.
 
 ## Git
 

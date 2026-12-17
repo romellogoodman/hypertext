@@ -23,6 +23,8 @@ export interface Settings {
   autosaveOnFocusChange: boolean
   /** How a diff lays out: two columns, or one with removals above additions. */
   diffStyle: 'split' | 'unified'
+  /** Markdown tabs open in live preview: the markup hides away from the cursor. */
+  markdownLivePreview: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -39,7 +41,8 @@ export const DEFAULT_SETTINGS: Settings = {
   formatOnSave: false,
   autosaveDelay: 0,
   autosaveOnFocusChange: false,
-  diffStyle: 'split'
+  diffStyle: 'split',
+  markdownLivePreview: false
 }
 
 function num(value: unknown, fallback: number, min: number, max: number): number {
@@ -78,6 +81,7 @@ export function normalizeSettings(raw: unknown): Settings {
       source.autosaveOnFocusChange,
       DEFAULT_SETTINGS.autosaveOnFocusChange
     ),
-    diffStyle: source.diffStyle === 'unified' ? 'unified' : 'split'
+    diffStyle: source.diffStyle === 'unified' ? 'unified' : 'split',
+    markdownLivePreview: bool(source.markdownLivePreview, DEFAULT_SETTINGS.markdownLivePreview)
   }
 }

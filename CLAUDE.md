@@ -7,8 +7,9 @@ with tabs and split panes, a Cmd+P command bar, search across files, and
 git status in the tree. A Changes view in the
 sidebar commits, pushes, pulls, switches branches, and shows history, with
 read-only diffs rendered by `@pierre/diffs`. Prettier formats a file on
-`⇧⌥F` or, if asked, on save. Images and PDFs open in a viewer, and Markdown
-and SVG have a preview. No extensions; the only settings are one
+`⇧⌥F` or, if asked, on save. Images and PDFs open in a viewer, Markdown
+and SVG have a preview, and Markdown can be edited in a CodeMirror live
+preview that hides its markup away from the cursor. No extensions; the only settings are one
 JSON file with a small form over it (`Cmd+,`).
 
 ## Why it looks like this

@@ -149,15 +149,16 @@ Keys are macOS. Menu paths use the item labels from `commands.ts`.
 
 ## Viewers and previews
 
-| Feature                                                                          | How                                                                     | Smoke step                                   |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------- |
-| Images open in a viewer, fit to the pane, click for actual size                  | click an image                                                          | shows an image in a viewer                   |
-| PDFs open in Chromium's viewer                                                   | click a PDF                                                             | shows a PDF in Chromium's viewer             |
-| Viewers reload when the file changes on disk                                     | automatic                                                               | none                                         |
-| Markdown preview in the same tab, sanitized, fences highlighted by Shiki         | `⇧⌘V`, View > Toggle Preview, the Preview/Edit button in the status bar | toggles a Markdown preview in the same tab   |
-| Relative images and links resolve inside the app; links to other files open them | click in the preview                                                    | toggles a Markdown preview in the same tab   |
-| Anchor links scroll to GitHub-style heading ids                                  | click a `#section` link                                                 | toggles a Markdown preview in the same tab   |
-| SVGs open as text (XML) with a preview of the buffer in the same tab             | `⇧⌘V`, View > Toggle Preview, the Preview/Edit button in the status bar | opens an SVG as text and toggles its preview |
+| Feature                                                                                                      | How                                                                     | Smoke step                                             |
+| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------ |
+| Images open in a viewer, fit to the pane, click for actual size                                              | click an image                                                          | shows an image in a viewer                             |
+| PDFs open in Chromium's viewer                                                                               | click a PDF                                                             | shows a PDF in Chromium's viewer                       |
+| Viewers reload when the file changes on disk                                                                 | automatic                                                               | none                                                   |
+| Markdown preview in the same tab, sanitized, fences highlighted by Shiki                                     | `⇧⌘V`, View > Toggle Preview, the Preview/Edit button in the status bar | toggles a Markdown preview in the same tab             |
+| Relative images and links resolve inside the app; links to other files open them                             | click in the preview                                                    | toggles a Markdown preview in the same tab             |
+| Anchor links scroll to GitHub-style heading ids                                                              | click a `#section` link                                                 | toggles a Markdown preview in the same tab             |
+| Markdown live preview: markup hides away from the cursor, checkboxes toggle, images and code render in place | `⌥⌘V`, View > Toggle Live Preview, or the setting                       | edits Markdown in live preview, with the markup hidden |
+| SVGs open as text (XML) with a preview of the buffer in the same tab                                         | `⇧⌘V`, View > Toggle Preview, the Preview/Edit button in the status bar | opens an SVG as text and toggles its preview           |
 
 ## Settings
 

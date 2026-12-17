@@ -23,6 +23,7 @@ export type CommandId =
   | 'focus-group-up'
   | 'focus-group-down'
   | 'toggle-preview'
+  | 'toggle-live-preview'
   | 'reveal-in-finder'
   | 'copy-path'
   | 'copy-relative-path'
@@ -202,6 +203,13 @@ export const COMMANDS: readonly Command[] = [
     id: 'toggle-preview',
     label: 'Toggle Preview',
     accelerator: 'CmdOrCtrl+Shift+V',
+    menu: 'view',
+    group: 5
+  },
+  {
+    id: 'toggle-live-preview',
+    label: 'Toggle Live Preview',
+    accelerator: 'Alt+CmdOrCtrl+V',
     menu: 'view',
     group: 5
   },

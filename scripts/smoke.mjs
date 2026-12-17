@@ -1308,6 +1308,51 @@ try {
     )
   })
 
+  await step('edits Markdown in live preview, with the markup hidden', async () => {
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('toggle-live-preview').click()
+    )
+    await page.waitForSelector('.editor-group.active .live-preview .cm-editor', { timeout: 10_000 })
+    // Away from the cursor, emphasis loses its stars and tasks become checkboxes.
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('.live-preview .cm-line')].some(
+          (line) => line.textContent === 'Some bold text, a link, and code:'
+        ) && document.querySelectorAll('.live-preview .cm-lp-task').length === 2,
+      null,
+      { timeout: 10_000 }
+    )
+    await shot('04m-live-preview')
+    // A checkbox edits the buffer: the tab goes dirty, and undo takes it back.
+    await page.locator('.live-preview .cm-lp-task:not(:checked)').first().click()
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll('.live-preview .cm-lp-task:checked').length === 2 &&
+        document.querySelector('.tab.active')?.classList.contains('dirty'),
+      null,
+      { timeout: 5_000 }
+    )
+    await page.locator('.live-preview .cm-content').focus()
+    await page.keyboard.press('Meta+z')
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll('.live-preview .cm-lp-task:checked').length === 1 &&
+        !document.querySelector('.tab.active')?.classList.contains('dirty'),
+      null,
+      { timeout: 5_000 }
+    )
+    await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById('toggle-live-preview').click()
+    )
+    await page.waitForFunction(
+      () =>
+        !document.querySelector('.live-preview') &&
+        document.querySelector('.editor-group.active .editor:not([hidden])') !== null,
+      null,
+      { timeout: 5_000 }
+    )
+  })
+
   await step('opens an SVG as text and toggles its preview', async () => {
     await clickNode('logo.svg')
     await page.waitForFunction(
