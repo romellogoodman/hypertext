@@ -1333,7 +1333,7 @@ try {
       { timeout: 5_000 }
     )
     await page.locator('.live-preview .cm-content').focus()
-    await page.keyboard.press('Meta+z')
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
     await page.waitForFunction(
       () =>
         document.querySelectorAll('.live-preview .cm-lp-task:checked').length === 1 &&
